@@ -111,3 +111,31 @@ func TestScreenReason(t *testing.T) {
 		})
 	}
 }
+
+func TestScreenReasonRemoteOutsideUS(t *testing.T) {
+	usOnly := []string{"San Francisco", "Remote (US)"}
+
+	tests := []struct {
+		name      string
+		locations []string
+		location  string
+		isRemote  bool
+		want      string
+	}{
+		{"foreign remote is excluded", usOnly, "Remote - UK", true, "location:outside-us"},
+		{"foreign remote without the remote flag is excluded", usOnly, "Ontario - Remote", false, "location:outside-us"},
+		{"US remote passes", usOnly, "Remote - US", true, ""},
+		{"US among several countries passes", usOnly, "Remote, Canada; Remote, United States", true, ""},
+		{"unclear remote passes", usOnly, "Remote", true, ""},
+		{"a place the profile names passes", append([]string{"London"}, usOnly...), "London, UK", true, ""},
+		{"unqualified remote accepts any country", []string{"Remote"}, "Remote - UK", true, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			prefs := Preferences{Locations: tt.locations, RemoteOK: true}
+			if got := screenReason("Automation Engineer", tt.location, tt.isRemote, prefs); got != tt.want {
+				t.Errorf("screenReason(%q, remote=%v) = %q, want %q", tt.location, tt.isRemote, got, tt.want)
+			}
+		})
+	}
+}
