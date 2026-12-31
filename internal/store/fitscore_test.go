@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -200,7 +201,7 @@ func TestVerdictCandidatePool(t *testing.T) {
 	belowFloorID := mkScreened("below-floor", 0.1)
 
 	t.Run("selects no-verdict, failed, profile-stale, and content-stale, excludes fresh", func(t *testing.T) {
-		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, 0, 100)
+		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, store.VerdictLimits{PoolSize: 100, PerRun: 100})
 		if err != nil {
 			t.Fatalf("VerdictCandidatePool: %v", err)
 		}
@@ -219,7 +220,7 @@ func TestVerdictCandidatePool(t *testing.T) {
 	})
 
 	t.Run("min_semantic_score floors out low-scoring postings", func(t *testing.T) {
-		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, 0.5, 100)
+		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, store.VerdictLimits{PoolSize: 100, PerRun: 100, MinSemanticScore: 0.5})
 		if err != nil {
 			t.Fatalf("VerdictCandidatePool: %v", err)
 		}
@@ -230,13 +231,24 @@ func TestVerdictCandidatePool(t *testing.T) {
 		}
 	})
 
-	t.Run("limit caps the pool, ranked by semantic score descending", func(t *testing.T) {
-		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, 0, 1)
+	t.Run("PerRun caps the selection, ranked by semantic score descending", func(t *testing.T) {
+		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, store.VerdictLimits{PoolSize: 100, PerRun: 1})
 		if err != nil {
 			t.Fatalf("VerdictCandidatePool: %v", err)
 		}
 		if len(got) != 1 || got[0] != noVerdictID {
-			t.Errorf("VerdictCandidatePool(limit=1) = %v, want [%d] (highest semantic score)", got, noVerdictID)
+			t.Errorf("VerdictCandidatePool(PerRun=1) = %v, want [%d] (highest semantic score)", got, noVerdictID)
+		}
+	})
+
+	// Ranks: no-verdict 0.9, fresh 0.85, failed 0.8, profile-stale 0.7.
+	t.Run("a judged posting keeps its place in the pool", func(t *testing.T) {
+		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, store.VerdictLimits{PoolSize: 3, PerRun: 100})
+		if err != nil {
+			t.Fatalf("VerdictCandidatePool: %v", err)
+		}
+		if want := []int64{noVerdictID, failedID}; !slices.Equal(got, want) {
+			t.Errorf("VerdictCandidatePool(PoolSize=3) = %v, want %v: the judged posting fills the third place", got, want)
 		}
 	})
 
@@ -245,7 +257,7 @@ func TestVerdictCandidatePool(t *testing.T) {
 		if err := store.UpsertVerdict(ctx, pool, store.Verdict{PostingID: noVerdictID, LLMVerdict: &v, VerdictProfileHash: &ph, VerdictContentHash: &ch}); err != nil {
 			t.Fatalf("UpsertVerdict: %v", err)
 		}
-		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, 0, 100)
+		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, store.VerdictLimits{PoolSize: 100, PerRun: 100})
 		if err != nil {
 			t.Fatalf("VerdictCandidatePool: %v", err)
 		}
@@ -261,7 +273,7 @@ func TestVerdictCandidatePool(t *testing.T) {
 		if err := store.UpsertVerdict(ctx, pool, store.Verdict{PostingID: failedID, LLMReasoning: &reason}); err != nil {
 			t.Fatalf("UpsertVerdict: %v", err)
 		}
-		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, 0, 100)
+		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, store.VerdictLimits{PoolSize: 100, PerRun: 100})
 		if err != nil {
 			t.Fatalf("VerdictCandidatePool: %v", err)
 		}
@@ -273,6 +285,27 @@ func TestVerdictCandidatePool(t *testing.T) {
 		}
 		if !found {
 			t.Error("failed-verdict posting missing from pool, want it retried automatically")
+		}
+	})
+
+	// Runs last: it adds a posting above the ones the subtests above rank.
+	t.Run("a new high-ranking posting enters a pool that was already judged", func(t *testing.T) {
+		limits := store.VerdictLimits{PoolSize: 2, PerRun: 100}
+		got, err := store.VerdictCandidatePool(ctx, pool, profileHash, limits)
+		if err != nil {
+			t.Fatalf("VerdictCandidatePool: %v", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("VerdictCandidatePool before the new posting = %v, want none (both places are judged)", got)
+		}
+
+		newID := mkScreened("new", 0.95)
+		got, err = store.VerdictCandidatePool(ctx, pool, profileHash, limits)
+		if err != nil {
+			t.Fatalf("VerdictCandidatePool: %v", err)
+		}
+		if want := []int64{newID}; !slices.Equal(got, want) {
+			t.Errorf("VerdictCandidatePool after the new posting = %v, want %v", got, want)
 		}
 	})
 }

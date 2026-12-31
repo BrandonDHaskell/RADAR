@@ -57,7 +57,7 @@ func TestPostingsNotSeenRecentlyAreHidden(t *testing.T) {
 		if got := slices.ContainsFunc(digest, func(p store.DigestPosting) bool { return p.ID == id }); got != want {
 			t.Errorf("%s: in digest = %v, want %v", phase, got, want)
 		}
-		candidates, err := store.VerdictCandidatePool(ctx, pool, "profile", 0, 1000)
+		candidates, err := store.VerdictCandidatePool(ctx, pool, "profile", store.VerdictLimits{PoolSize: 1000, PerRun: 1000})
 		if err != nil {
 			t.Fatalf("VerdictCandidatePool: %v", err)
 		}

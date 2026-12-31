@@ -52,10 +52,11 @@ type DigestConfig struct {
 	OutPath string `yaml:"out_path"`
 }
 
-// MatchConfig tunes the evaluation pipeline: how many postings get an LLM
-// verdict per run, and the optional local triage tier.
+// MatchConfig tunes the evaluation pipeline: which postings are worth an LLM
+// verdict, how many get one per run, and the optional local triage tier.
 type MatchConfig struct {
 	LLMTopK          int          `yaml:"llm_top_k"`
+	VerdictPoolSize  int          `yaml:"verdict_pool_size"`
 	MinSemanticScore float64      `yaml:"min_semantic_score"`
 	Triage           TriageConfig `yaml:"triage"`
 }
@@ -91,6 +92,7 @@ func defaults() Config {
 		},
 		Match: MatchConfig{
 			LLMTopK:          40,
+			VerdictPoolSize:  200,
 			MinSemanticScore: 0,
 			Triage: TriageConfig{
 				Enabled:  false,
@@ -150,6 +152,9 @@ func Load(path string, mustExist bool) (*Config, error) {
 
 	if cfg.Match.LLMTopK <= 0 {
 		return nil, fmt.Errorf("match.llm_top_k must be greater than 0, got %d", cfg.Match.LLMTopK)
+	}
+	if cfg.Match.VerdictPoolSize <= 0 {
+		return nil, fmt.Errorf("match.verdict_pool_size must be greater than 0, got %d", cfg.Match.VerdictPoolSize)
 	}
 	if cfg.Match.MinSemanticScore < 0 || cfg.Match.MinSemanticScore >= 1 {
 		return nil, fmt.Errorf("match.min_semantic_score must be in [0, 1), got %v", cfg.Match.MinSemanticScore)
