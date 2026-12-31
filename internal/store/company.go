@@ -133,3 +133,47 @@ func SetCompanyStatus(ctx context.Context, pool *pgxpool.Pool, id int64, status 
 	}
 	return c, nil
 }
+
+// UpdateCompanyBoard changes where a company's postings are fetched from. An
+// empty atsType or atsToken keeps the stored value.
+//
+// Changing the ATS type closes open postings from the previous one, because
+// sync only expires postings from the source it fetched. If the change is
+// reverted, the next sync reopens whatever is still listed. After a token
+// change alone, the next sync expires old postings as usual.
+func UpdateCompanyBoard(ctx context.Context, pool *pgxpool.Pool, id int64, atsType, atsToken string) (*Company, error) {
+	c := &Company{}
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			UPDATE companies
+			SET ats_type   = coalesce(NULLIF($2, ''), ats_type),
+			    ats_token  = coalesce(NULLIF($3, ''), ats_token),
+			    updated_at = now()
+			WHERE id = $1
+			RETURNING id, name, coalesce(website_url, ''), ats_type, coalesce(ats_token, ''),
+			          status, source, coalesce(notes, ''), created_at, updated_at
+		`, id, atsType, atsToken).Scan(
+			&c.ID, &c.Name, &c.WebsiteURL, &c.ATSType, &c.ATSToken,
+			&c.Status, &c.Source, &c.Notes, &c.CreatedAt, &c.UpdatedAt,
+		)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			UPDATE postings SET is_open = false, updated_at = now()
+			WHERE company_id = $1 AND source <> $2 AND is_open = true
+		`, id, c.ATSType)
+		return err
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrCompanyNotFound
+		}
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrDuplicateCompany
+		}
+		return nil, fmt.Errorf("updating board for company %d: %w", id, err)
+	}
+	return c, nil
+}

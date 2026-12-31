@@ -110,6 +110,7 @@ Secrets (`DATABASE_URL`, `VOYAGE_API_KEY`, `ANTHROPIC_API_KEY`) come from the en
 
 ```
 radar company add|list|confirm|archive   manage the seed list of companies
+radar company update <id>                change a company's job board after it moves (--ats, --token)
 radar sync                               fetch, dedupe, then screen/embed/score/verdict the whole corpus
 radar digest                             render the ranked digest (--format md|html, --limit, --min-verdict, --out)
 radar excluded                           list recently excluded postings, for the weekly false-negative review (--limit)
