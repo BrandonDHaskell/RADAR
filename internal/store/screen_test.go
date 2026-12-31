@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BrandonDHaskell/RADAR/internal/store"
+	"github.com/BrandonDHaskell/RADAR/migrations"
 )
 
 func TestScreenCandidatesAndSetPostingScreen(t *testing.T) {
@@ -162,5 +163,59 @@ func TestUpsertPostingRescreensOnlyChangedContent(t *testing.T) {
 	}
 	if status != "excluded" {
 		t.Errorf("screen_status = %q, want %q until the posting is re-screened", status, "excluded")
+	}
+}
+
+// The country filter only reaches postings screened before it existed if
+// migration 0006 makes them screening candidates again.
+func TestCountryFilterMigrationRescreensOpenPostings(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+
+	company, err := store.CreateCompany(ctx, pool, store.NewCompany{
+		Name: "Country Filter Test Co", ATSType: "greenhouse",
+		ATSToken: fmt.Sprintf("test-country-%d", time.Now().UnixNano()),
+	})
+	if err != nil {
+		t.Fatalf("CreateCompany: %v", err)
+	}
+	t.Cleanup(func() {
+		pool.Exec(context.Background(), "DELETE FROM companies WHERE id = $1", company.ID)
+	})
+
+	posting, err := store.UpsertPosting(ctx, pool, store.PostingUpsert{
+		CompanyID: company.ID, Source: "greenhouse", ExternalID: "ext-1", Title: "Automation Engineer",
+		Location: "Remote - UK", CanonicalKey: "country filter test co|automation engineer|", ContentHash: "hash-v1",
+	})
+	if err != nil {
+		t.Fatalf("UpsertPosting: %v", err)
+	}
+	if err := store.SetPostingScreen(ctx, pool, posting.ID, "passed", nil, "profile-hash"); err != nil {
+		t.Fatalf("SetPostingScreen: %v", err)
+	}
+
+	sql, err := migrations.FS.ReadFile("0006_rescreen_for_country_filter.up.sql")
+	if err != nil {
+		t.Fatalf("reading migration: %v", err)
+	}
+	// Rolled back, so the statement does not touch other rows in the database.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, string(sql)); err != nil {
+		t.Fatalf("applying migration: %v", err)
+	}
+
+	var status string
+	var hash *string
+	if err := tx.QueryRow(ctx,
+		"SELECT screen_status, screen_profile_hash FROM postings WHERE id = $1", posting.ID,
+	).Scan(&status, &hash); err != nil {
+		t.Fatalf("querying screen columns: %v", err)
+	}
+	if status != "passed" || hash != nil {
+		t.Errorf("after migration: status = %q, hash cleared = %v; want passed, true", status, hash == nil)
 	}
 }

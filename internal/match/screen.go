@@ -18,7 +18,7 @@ type ScreenResult struct {
 
 // ScreenPostings applies Stage 0 (deterministic, free) to every open
 // posting whose screen is pending or was computed against a different
-// profile version: title exclusions first, then the location filter.
+// profile version: title exclusions first, then the location filters.
 // Screening is recall-biased by design, since a false negative here is
 // invisible to the operator; postings that pass go on to Stage 2
 // (embedding). The operator reviews what got excluded via `radar excluded`.
@@ -56,6 +56,9 @@ func screenReason(title, location string, isRemote bool, prefs Preferences) stri
 	if phrase, ok := matchedTitleExclusion(title, prefs.TitleExclusions); ok {
 		return "title_exclusion:" + phrase
 	}
+	if remoteOutsideUS(location, prefs) {
+		return "location:outside-us"
+	}
 	if locationExcluded(location, isRemote, prefs) {
 		return "location"
 	}
@@ -78,6 +81,25 @@ func matchedTitleExclusion(title string, exclusions []string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// remoteOutsideUS reports whether a posting is only open outside the US when
+// the profile limits remote work to the US with a "Remote (US)" entry. It
+// does not look at the posting's remote flag, because boards also list jobs
+// such as "Ontario - Remote" without setting it. A place the profile names
+// itself ("London") always wins over this check.
+func remoteOutsideUS(location string, prefs Preferences) bool {
+	if !remoteUSOnly(prefs.Locations) || !outsideUS(location) {
+		return false
+	}
+	lowerLoc := strings.ToLower(location)
+	for _, pref := range prefs.Locations {
+		stripped := strings.ToLower(stripParenthetical(pref))
+		if stripped != "" && stripped != "remote" && strings.Contains(lowerLoc, stripped) {
+			return false
+		}
+	}
+	return true
 }
 
 // locationExcluded reports whether a posting should be excluded based on
