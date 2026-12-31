@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -118,9 +119,19 @@ func TestRunPipelineScreensEmbedsScoresAndVerdicts(t *testing.T) {
 	embedder := &countingEmbedder{}
 	llmProvider := &countingLLM{}
 
-	res, err := match.RunPipeline(ctx, pool, embedder, "test-embed-model", llmProvider, "test-llm-model", profile, 40, 0)
+	var progress []string
+	res, err := match.RunPipeline(ctx, pool, embedder, "test-embed-model", llmProvider, "test-llm-model", profile, 40, 0, func(m string) { progress = append(progress, m) })
 	if err != nil {
 		t.Fatalf("RunPipeline: %v", err)
+	}
+
+	wantProgress := []string{
+		"screening and embedding postings",
+		"requesting 1 verdicts",
+		"verdict 1/1: Pipeline Test Co, Automation Engineer: pursue",
+	}
+	if !slices.Equal(progress, wantProgress) {
+		t.Errorf("progress = %q, want %q", progress, wantProgress)
 	}
 
 	if res.Screened != 2 {
@@ -228,7 +239,7 @@ func TestRunPipelineRespectsLLMTopK(t *testing.T) {
 	embedder := &countingEmbedder{}
 	llmProvider := &countingLLM{}
 
-	res, err := match.RunPipeline(ctx, pool, embedder, "test-embed-model", llmProvider, "test-llm-model", profile, 2, 0)
+	res, err := match.RunPipeline(ctx, pool, embedder, "test-embed-model", llmProvider, "test-llm-model", profile, 2, 0, func(string) {})
 	if err != nil {
 		t.Fatalf("RunPipeline: %v", err)
 	}
@@ -269,7 +280,7 @@ func TestRunPipelineReportsVerdictFailures(t *testing.T) {
 	}
 
 	res, err := match.RunPipeline(ctx, pool, &countingEmbedder{}, "test-embed-model", failingLLM{}, "test-llm-model",
-		testPipelineProfile("verdict-fail-hash"), 40, 0)
+		testPipelineProfile("verdict-fail-hash"), 40, 0, func(string) {})
 	if err != nil {
 		t.Fatalf("RunPipeline: %v", err)
 	}

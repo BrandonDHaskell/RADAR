@@ -129,7 +129,8 @@ var syncCmd = &cobra.Command{
 		llmProvider := llm.NewAnthropicProvider(cfg.LLM.APIKey, cfg.LLM.Model)
 
 		pipelineResult, pipelineErr := match.RunPipeline(ctx, pool, embedder, cfg.Embedding.Model, llmProvider, cfg.LLM.Model,
-			profile, cfg.Match.LLMTopK, cfg.Match.MinSemanticScore)
+			profile, cfg.Match.LLMTopK, cfg.Match.MinSemanticScore,
+			func(msg string) { fmt.Fprintln(os.Stderr, msg) })
 		fmt.Printf("screened %d (excluded %d), embedded %d, semantic %d, verdicts %d requested / %d written / %d failed\n",
 			pipelineResult.Screened, pipelineResult.Excluded, pipelineResult.Embedded, pipelineResult.SemanticScored,
 			pipelineResult.VerdictsRequested, pipelineResult.VerdictsWritten, pipelineResult.VerdictsFailed)

@@ -8,6 +8,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// recentlySeenFilter leaves out postings whose board has stopped answering: a
+// failed fetch never closes postings, so they would otherwise stay open
+// forever. Age is measured from the latest successful fetch of any board, not
+// from today, so a long gap between syncs does not hide everything. It
+// expects the postings table to be aliased as p.
+const recentlySeenFilter = "p.last_seen_at >= (SELECT max(last_seen_at) FROM postings) - interval '14 days'"
+
 // PostingUpsert holds the fields needed to insert or update a posting row.
 type PostingUpsert struct {
 	CompanyID       int64

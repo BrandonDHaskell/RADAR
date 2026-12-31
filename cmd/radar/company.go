@@ -94,6 +94,47 @@ var companyListCmd = &cobra.Command{
 	},
 }
 
+var (
+	companyUpdateATS   string
+	companyUpdateToken string
+)
+
+var companyUpdateCmd = &cobra.Command{
+	Use:   "update <id>",
+	Short: "Change a company's ATS type or board token",
+	Long: "Change a company's ATS type or board token, for example after its job board moves.\n\n" +
+		"Changing the ATS type closes the open postings that came from the previous one. " +
+		"Run radar sync afterward to fetch from the new board.",
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if companyUpdateATS == "" && companyUpdateToken == "" {
+			return fmt.Errorf("nothing to update: pass --ats, --token, or both")
+		}
+		if companyUpdateATS != "" && !slices.Contains(store.ValidATSTypes, companyUpdateATS) {
+			return fmt.Errorf("--ats must be one of %v", store.ValidATSTypes)
+		}
+		id, err := strconv.ParseInt(args[0], 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid company id %q: %w", args[0], err)
+		}
+
+		ctx := cmd.Context()
+		pool, err := openDB(ctx)
+		if err != nil {
+			return err
+		}
+		defer pool.Close()
+
+		c, err := store.UpdateCompanyBoard(ctx, pool, id, companyUpdateATS, companyUpdateToken)
+		if err != nil {
+			return err
+		}
+
+		fmt.Printf("company %d: %s now uses %s board %q (status=%s)\n", c.ID, c.Name, c.ATSType, c.ATSToken, c.Status)
+		return nil
+	},
+}
+
 var companyConfirmCmd = &cobra.Command{
 	Use:   "confirm <id>",
 	Short: "Confirm a candidate company for active syncing",
@@ -142,8 +183,11 @@ func init() {
 	companyAddCmd.Flags().StringVar(&companyAddNotes, "notes", "", "free-form notes")
 	_ = companyAddCmd.MarkFlagRequired("name")
 
+	companyUpdateCmd.Flags().StringVar(&companyUpdateATS, "ats", "", "new ATS type: greenhouse|lever|ashby|workable|dayforce|none")
+	companyUpdateCmd.Flags().StringVar(&companyUpdateToken, "token", "", "new ATS board token / site / subdomain")
+
 	companyListCmd.Flags().StringVar(&companyListStatus, "status", "", "filter by status: candidate|confirmed|archived")
 
-	companyCmd.AddCommand(companyAddCmd, companyListCmd, companyConfirmCmd, companyArchiveCmd)
+	companyCmd.AddCommand(companyAddCmd, companyListCmd, companyUpdateCmd, companyConfirmCmd, companyArchiveCmd)
 	rootCmd.AddCommand(companyCmd)
 }

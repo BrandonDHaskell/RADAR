@@ -88,6 +88,7 @@ func RefreshSemanticScores(ctx context.Context, pool *pgxpool.Pool, profileEmbed
 // automatically; a posting below the cutoff stays in the pool too and is
 // picked up once it ranks into the top K. This single query is Stage 4's
 // gate and its retry mechanism at once.
+// Postings not seen recently are left out; see recentlySeenFilter.
 func VerdictCandidatePool(ctx context.Context, pool *pgxpool.Pool, profileHash string, minSemanticScore float64, limit int) ([]int64, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT p.id
@@ -96,6 +97,7 @@ func VerdictCandidatePool(ctx context.Context, pool *pgxpool.Pool, profileHash s
 		JOIN posting_embeddings pe ON pe.posting_id = p.id AND pe.content_hash = p.content_hash
 		LEFT JOIN fit_scores fs ON fs.posting_id = p.id
 		WHERE p.is_open = true AND p.screen_status = 'passed' AND c.status <> 'archived'
+		  AND `+recentlySeenFilter+`
 		  AND (fs.posting_id IS NULL
 		       OR fs.llm_verdict IS NULL
 		       OR fs.verdict_profile_hash IS DISTINCT FROM $1

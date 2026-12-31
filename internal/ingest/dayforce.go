@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -65,11 +66,39 @@ func (f *DayforceFetcher) Fetch(ctx context.Context, atsToken string) ([]Normali
 		return nil, fmt.Errorf("parsing dayforce company %q: %w", atsToken, err)
 	}
 
+	return normalizeDayforceJobs(jobs), nil
+}
+
+// normalizeDayforceJobs converts a feed to postings. Dayforce can list a job
+// several times under one reference number, so repeats are merged
+// into one posting that keeps every location and is remote if any copy is.
+// Other fields come from the first copy.
+func normalizeDayforceJobs(jobs []dayforceJob) []NormalizedPosting {
 	postings := make([]NormalizedPosting, 0, len(jobs))
+	locations := make([][]string, 0, len(jobs))
+	indexByID := make(map[string]int, len(jobs))
+
 	for _, job := range jobs {
-		postings = append(postings, normalizeDayforceJob(job))
+		p := normalizeDayforceJob(job)
+		i, seen := indexByID[p.ExternalID]
+		if !seen {
+			i = len(postings)
+			indexByID[p.ExternalID] = i
+			postings = append(postings, p)
+			locations = append(locations, nil)
+		}
+		postings[i].IsRemote = postings[i].IsRemote || p.IsRemote
+		if p.Location != "" && !slices.Contains(locations[i], p.Location) {
+			locations[i] = append(locations[i], p.Location)
+		}
 	}
-	return postings, nil
+
+	for i := range postings {
+		// Sorted so that feed order alone never changes the content hash.
+		slices.Sort(locations[i])
+		postings[i].Location = strings.Join(locations[i], "; ")
+	}
+	return postings
 }
 
 func normalizeDayforceJob(job dayforceJob) NormalizedPosting {
