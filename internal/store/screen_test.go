@@ -107,3 +107,60 @@ func containsScreenCandidate(candidates []store.ScreenCandidate, id int64) bool 
 	}
 	return false
 }
+
+func TestUpsertPostingRescreensOnlyChangedContent(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+	token := fmt.Sprintf("test-rescreen-%d", time.Now().UnixNano())
+
+	company, err := store.CreateCompany(ctx, pool, store.NewCompany{
+		Name: "Rescreen Test Co", ATSType: "greenhouse", ATSToken: token,
+	})
+	if err != nil {
+		t.Fatalf("CreateCompany: %v", err)
+	}
+	t.Cleanup(func() { pool.Exec(context.Background(), "DELETE FROM companies WHERE id = $1", company.ID) })
+
+	upsert := func(location, contentHash string) int64 {
+		t.Helper()
+		p, err := store.UpsertPosting(ctx, pool, store.PostingUpsert{
+			CompanyID: company.ID, Source: "greenhouse", ExternalID: token, Title: "Automation Engineer",
+			Location: location, CanonicalKey: "rescreen test co|automation engineer|", ContentHash: contentHash,
+		})
+		if err != nil {
+			t.Fatalf("UpsertPosting: %v", err)
+		}
+		return p.ID
+	}
+	isCandidate := func(id int64) bool {
+		t.Helper()
+		candidates, err := store.ScreenCandidates(ctx, pool, "profile-hash")
+		if err != nil {
+			t.Fatalf("ScreenCandidates: %v", err)
+		}
+		return containsScreenCandidate(candidates, id)
+	}
+
+	id := upsert("New York, NY", "hash-v1")
+	reason := "location"
+	if err := store.SetPostingScreen(ctx, pool, id, "excluded", &reason, "profile-hash"); err != nil {
+		t.Fatalf("SetPostingScreen: %v", err)
+	}
+
+	upsert("New York, NY", "hash-v1")
+	if isCandidate(id) {
+		t.Error("unchanged posting became a screen candidate, want its decision kept")
+	}
+
+	upsert("New York, NY or San Francisco, CA", "hash-v2")
+	if !isCandidate(id) {
+		t.Error("changed posting is not a screen candidate, want it re-screened")
+	}
+	var status string
+	if err := pool.QueryRow(ctx, "SELECT screen_status FROM postings WHERE id = $1", id).Scan(&status); err != nil {
+		t.Fatalf("querying screen_status: %v", err)
+	}
+	if status != "excluded" {
+		t.Errorf("screen_status = %q, want %q until the posting is re-screened", status, "excluded")
+	}
+}

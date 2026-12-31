@@ -40,6 +40,9 @@ type PostingUpsertResult struct {
 // exists, updates it and reopens it (is_open = true, last_seen_at = now()).
 // Changed reports whether the row is new or its content actually differs
 // from what was stored, so callers know whether re-embedding is warranted.
+// A content change also clears screen_profile_hash, which makes the posting
+// a screening candidate again. The old screen_status stays in force until
+// then, so an excluded posting never surfaces unscreened.
 func UpsertPosting(ctx context.Context, pool *pgxpool.Pool, p PostingUpsert) (PostingUpsertResult, error) {
 	var res PostingUpsertResult
 	var previousContentHash *string
@@ -71,6 +74,9 @@ func UpsertPosting(ctx context.Context, pool *pgxpool.Pool, p PostingUpsert) (Po
 			canonical_key    = EXCLUDED.canonical_key,
 			content_hash     = EXCLUDED.content_hash,
 			source_updated_at = EXCLUDED.source_updated_at,
+			screen_profile_hash = CASE
+				WHEN postings.content_hash = EXCLUDED.content_hash THEN postings.screen_profile_hash
+			END,
 			is_open          = true,
 			last_seen_at     = now(),
 			updated_at       = now()

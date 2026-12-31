@@ -17,8 +17,9 @@ type ScreenCandidate struct {
 }
 
 // ScreenCandidates returns open postings that still need a Stage 0
-// screening decision under profileHash: never screened, or screened
-// against a different profile.
+// screening decision under profileHash: never screened, screened against a
+// different profile, or changed since they were screened (UpsertPosting
+// clears the hash).
 func ScreenCandidates(ctx context.Context, pool *pgxpool.Pool, profileHash string) ([]ScreenCandidate, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT id, title, coalesce(location, ''), is_remote FROM postings
