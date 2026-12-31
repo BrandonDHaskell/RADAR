@@ -106,3 +106,70 @@ func containsCompany(companies []store.Company, id int64) bool {
 	}
 	return false
 }
+
+func TestUpdateCompanyBoard(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+	token := fmt.Sprintf("test-board-%d", time.Now().UnixNano())
+
+	mkCompany := func(atsToken string) *store.Company {
+		t.Helper()
+		c, err := store.CreateCompany(ctx, pool, store.NewCompany{Name: "Board Test Co", ATSType: "ashby", ATSToken: atsToken})
+		if err != nil {
+			t.Fatalf("CreateCompany: %v", err)
+		}
+		t.Cleanup(func() { pool.Exec(context.Background(), "DELETE FROM companies WHERE id = $1", c.ID) })
+		return c
+	}
+	company := mkCompany(token)
+	other := mkCompany(token + "-other")
+
+	for _, c := range []*store.Company{company, other} {
+		if _, err := store.UpsertPosting(ctx, pool, store.PostingUpsert{
+			CompanyID: c.ID, Source: "ashby", ExternalID: c.ATSToken, Title: "Role", CanonicalKey: "k", ContentHash: "h",
+		}); err != nil {
+			t.Fatalf("UpsertPosting: %v", err)
+		}
+	}
+	openCount := func(id int64) int64 {
+		t.Helper()
+		n, err := store.CountOpenPostings(ctx, pool, id, "ashby")
+		if err != nil {
+			t.Fatalf("CountOpenPostings: %v", err)
+		}
+		return n
+	}
+
+	got, err := store.UpdateCompanyBoard(ctx, pool, company.ID, "", token+" with spaces")
+	if err != nil {
+		t.Fatalf("UpdateCompanyBoard(token): %v", err)
+	}
+	if got.ATSType != "ashby" || got.ATSToken != token+" with spaces" {
+		t.Errorf("after token change = (%q, %q), want the type kept and the token replaced", got.ATSType, got.ATSToken)
+	}
+	if n := openCount(company.ID); n != 1 {
+		t.Errorf("open postings after token change = %d, want 1 (sync expires them)", n)
+	}
+
+	if _, err := store.UpdateCompanyBoard(ctx, pool, company.ID, "", other.ATSToken); !errors.Is(err, store.ErrDuplicateCompany) {
+		t.Errorf("reusing another company's board: got err %v, want ErrDuplicateCompany", err)
+	}
+
+	got, err = store.UpdateCompanyBoard(ctx, pool, company.ID, "greenhouse", "")
+	if err != nil {
+		t.Fatalf("UpdateCompanyBoard(type): %v", err)
+	}
+	if got.ATSType != "greenhouse" || got.ATSToken != token+" with spaces" {
+		t.Errorf("after type change = (%q, %q), want the type replaced and the token kept", got.ATSType, got.ATSToken)
+	}
+	if n := openCount(company.ID); n != 0 {
+		t.Errorf("open postings from the old ATS = %d, want 0", n)
+	}
+	if n := openCount(other.ID); n != 1 {
+		t.Errorf("another company's open postings = %d, want 1", n)
+	}
+
+	if _, err := store.UpdateCompanyBoard(ctx, pool, 999999999, "", "x"); !errors.Is(err, store.ErrCompanyNotFound) {
+		t.Errorf("UpdateCompanyBoard(nonexistent): got err %v, want ErrCompanyNotFound", err)
+	}
+}

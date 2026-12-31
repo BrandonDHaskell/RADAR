@@ -42,9 +42,14 @@ type PipelineResult struct {
 // since a later stage can still usefully run against data an earlier
 // stage already produced in a prior run (for example, Stage 4 can still
 // verdict previously embedded postings even if Stage 2 failed this time).
-func RunPipeline(ctx context.Context, pool *pgxpool.Pool, embedder embed.Provider, embedModel string, llmProvider llm.Provider, llmModel string, profile *Profile, llmTopK int, minSemanticScore float64) (PipelineResult, error) {
+//
+// progress receives a short message before each slow stage and after each
+// verdict, since a run can take several minutes.
+func RunPipeline(ctx context.Context, pool *pgxpool.Pool, embedder embed.Provider, embedModel string, llmProvider llm.Provider, llmModel string, profile *Profile, llmTopK int, minSemanticScore float64, progress func(string)) (PipelineResult, error) {
 	var res PipelineResult
 	var errs []error
+
+	progress("screening and embedding postings")
 
 	screenRes, err := ScreenPostings(ctx, pool, profile)
 	if err != nil {
@@ -69,7 +74,7 @@ func RunPipeline(ctx context.Context, pool *pgxpool.Pool, embedder embed.Provide
 		res.SemanticScored = scored
 	}
 
-	if err := runVerdictStage(ctx, pool, llmProvider, llmModel, profile, llmTopK, minSemanticScore, &res); err != nil {
+	if err := runVerdictStage(ctx, pool, llmProvider, llmModel, profile, llmTopK, minSemanticScore, progress, &res); err != nil {
 		errs = append(errs, fmt.Errorf("verdicts: %w", err))
 	}
 
@@ -132,7 +137,7 @@ func formatEmbeddingText(companyName, title, department, location, description s
 // which leaves the posting in the pool for automatic retry next run; no
 // separate retry bookkeeping is needed. Counts and failure reasons are
 // recorded in res as it goes, so they are accurate even on an early return.
-func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Provider, llmModel string, profile *Profile, llmTopK int, minSemanticScore float64, res *PipelineResult) error {
+func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Provider, llmModel string, profile *Profile, llmTopK int, minSemanticScore float64, progress func(string), res *PipelineResult) error {
 	candidateIDs, err := store.VerdictCandidatePool(ctx, pool, profile.Hash, minSemanticScore, llmTopK)
 	if err != nil {
 		return err
@@ -146,10 +151,14 @@ func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Pr
 		return err
 	}
 	res.VerdictsRequested = len(details)
+	progress(fmt.Sprintf("requesting %d verdicts", len(details)))
 
 	systemPrompt := buildSystemPrompt(profile)
 
-	for _, d := range details {
+	for i, d := range details {
+		report := func(outcome string) {
+			progress(fmt.Sprintf("verdict %d/%d: %s, %s: %s", i+1, len(details), d.CompanyName, d.Title, outcome))
+		}
 		verdict, verdictErr := llmProvider.FitVerdict(ctx, systemPrompt, buildUserPrompt(d))
 		if verdictErr != nil || !isValidVerdict(verdict) {
 			reason := "LLM verdict unavailable"
@@ -166,6 +175,7 @@ func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Pr
 				return upsertErr
 			}
 			res.VerdictsFailed++
+			report("failed")
 			res.VerdictFailures = append(res.VerdictFailures, fmt.Sprintf("%s, %s: %s", d.CompanyName, d.Title, reason))
 			continue
 		}
@@ -186,6 +196,7 @@ func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Pr
 			return upsertErr
 		}
 		res.VerdictsWritten++
+		report(verdict.Verdict)
 	}
 
 	return nil
