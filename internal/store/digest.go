@@ -48,7 +48,8 @@ var digestVerdictRank = map[string]int{
 // stale-verdict postings last. minVerdict ("", "pursue", "stretch", or
 // "skip") excludes postings ranked below it; "" includes everything.
 // profileHash is the current profile's hash, used to decide whether a
-// stored verdict is still fresh.
+// stored verdict is still fresh. Postings not seen recently are left out; see
+// recentlySeenFilter.
 func DigestPostings(ctx context.Context, pool *pgxpool.Pool, profileHash, minVerdict string, limit int) ([]DigestPosting, error) {
 	rank, ok := digestVerdictRank[minVerdict]
 	if !ok {
@@ -75,6 +76,7 @@ func DigestPostings(ctx context.Context, pool *pgxpool.Pool, profileHash, minVer
 			JOIN companies c ON c.id = p.company_id
 			LEFT JOIN fit_scores fs ON fs.posting_id = p.id
 			WHERE p.is_open = true AND p.screen_status != 'excluded' AND c.status <> 'archived'
+			  AND `+recentlySeenFilter+`
 			  AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.posting_id = p.id)
 		)
 		SELECT id, title, company_name, coalesce(location, ''), is_remote,

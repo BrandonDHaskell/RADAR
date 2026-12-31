@@ -102,6 +102,8 @@ cat ~/radar-digest.md                      # or pass --out /dev/stdout to print 
 
 `sync` always finishes the work it can, then exits non-zero if any board failed, the evaluation pipeline reported an error, or every requested verdict failed. A few failed verdicts only print a warning, since the next sync retries them.
 
+A failed fetch never closes a board's postings, since the outage may be brief. Postings last seen more than 14 days before the most recent successful fetch are left out of the digest and get no new verdicts. They return if the board starts working again.
+
 Secrets (`DATABASE_URL`, `VOYAGE_API_KEY`, `ANTHROPIC_API_KEY`) come from the environment only, never from `config.yaml`. `~/.config/radar/profile.json` and `~/.config/radar/config.yaml` are personal and are not part of this repo.
 
 ## CLI reference
