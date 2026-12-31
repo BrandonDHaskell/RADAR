@@ -19,6 +19,9 @@ var (
 var rootCmd = &cobra.Command{
 	Use:   "radar",
 	Short: "RADAR aggregates, ranks, and tracks job postings against your profile.",
+	// main prints the error; usage text would bury it on runtime failures.
+	SilenceErrors: true,
+	SilenceUsage:  true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		mustExist := cmd.Flags().Changed("config")
 		loaded, err := config.Load(cfgPath, mustExist)
