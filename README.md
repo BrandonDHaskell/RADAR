@@ -123,14 +123,22 @@ Everything else (`discover`, `serve`) is scaffolded but not yet implemented; see
 
 ## Development
 
+Integration tests need Postgres with pgvector and are skipped if `DATABASE_URL` is unset. Run them against a disposable container, not the database that holds your applications:
+
 ```sh
-docker compose up -d
-set -a; source .env; set +a
-go test ./...          # integration tests run against the live Postgres above; they skip if DATABASE_URL is unset
+docker run --rm -d --name radar-test -p 127.0.0.1:5433:5432 \
+  -e POSTGRES_USER=radar -e POSTGRES_PASSWORD=test -e POSTGRES_DB=radar \
+  pgvector/pgvector:pg16          # give it a few seconds to start
+
+DATABASE_URL='postgres://radar:test@localhost:5433/radar?sslmode=disable' go test -p 1 ./...
 gofmt -l .
 go vet ./...
+
+docker stop radar-test            # also deletes its data
 ```
 
-Migrations live in `migrations/*.sql` and are embedded into the binary; `radar` applies any pending migration automatically on startup, so there is no separate migrate step.
+`-p 1` runs one package at a time, because the packages share the database and some tests count rows across all of it. Tests clean up their own rows, but they assume no other data is present.
 
-Integration tests assume a mostly-empty dev database and clean up their own rows via `t.Cleanup`, but a few (`DigestPostings`, which intentionally ranks across every company) are not isolated from other data already sitting in Postgres. If you've been manually testing with `radar company add` / `radar sync` against the same database, delete those companies (cascades to their postings) before running `go test ./...`, or point `DATABASE_URL` at a fresh `docker compose down -v && docker compose up -d`.
+Do not reset your main database with `docker compose down -v`: `-v` deletes the volume, including application and correspondence history that `sync` cannot rebuild.
+
+Migrations live in `migrations/*.sql` and are embedded into the binary; `radar` applies any pending migration automatically on startup, so there is no separate migrate step.
