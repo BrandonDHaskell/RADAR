@@ -33,7 +33,7 @@ func EmbeddingCandidates(ctx context.Context, pool *pgxpool.Pool) ([]EmbeddingCa
 		FROM postings p
 		JOIN companies c ON c.id = p.company_id
 		LEFT JOIN posting_embeddings pe ON pe.posting_id = p.id
-		WHERE p.is_open = true AND p.screen_status = 'passed'
+		WHERE p.is_open = true AND p.screen_status = 'passed' AND c.status <> 'archived'
 		  AND (pe.posting_id IS NULL OR pe.content_hash IS DISTINCT FROM p.content_hash)
 	`)
 	if err != nil {

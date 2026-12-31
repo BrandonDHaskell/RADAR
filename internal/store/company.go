@@ -16,8 +16,9 @@ var ValidATSTypes = []string{"greenhouse", "lever", "ashby", "workable", "dayfor
 
 // CompanyStatuses are the status values a company can hold. Status answers
 // exactly one question: should sync consider this board (confirmed) or not
-// (candidate, archived). Engagement with a company lives in applications,
-// not here.
+// (candidate, archived). Archiving also hides the company's postings from
+// the evaluation pipeline and the digest. Engagement with a company lives in
+// applications, not here.
 const (
 	CompanyStatusCandidate = "candidate"
 	CompanyStatusConfirmed = "confirmed"
