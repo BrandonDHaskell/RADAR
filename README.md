@@ -108,7 +108,7 @@ radar company add|list|confirm|archive   manage the seed list of companies
 radar sync                               fetch, dedupe, then screen/embed/score/verdict the whole corpus
 radar digest                             render the ranked digest (--format md|html, --limit, --min-verdict, --out)
 radar excluded                           list recently excluded postings, for the weekly false-negative review (--limit)
-radar apply <posting_id>                 mark a posting applied (--resume-variant, --cover-letter, --follow-up)
+radar apply <posting_id>                 mark a posting applied, or update only the flags passed (--resume-variant, --cover-letter, --follow-up DATE|none, --reopen)
 radar log <application_id>               log a correspondence entry (--direction, --channel, --summary, --contact, --follow-up[-date])
 radar followups                          list applications due for follow-up today (--stale N also surfaces no-activity applications)
 radar close <application_id>             close out an application (--status closed_offer|closed_rejected|withdrawn)

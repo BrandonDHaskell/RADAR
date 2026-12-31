@@ -30,7 +30,7 @@ func TestLogCorrespondence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpsertPosting: %v", err)
 	}
-	application, err := store.ApplyToPosting(ctx, pool, posting.ID, "", false, nil)
+	application, err := store.ApplyToPosting(ctx, pool, store.ApplyInput{PostingID: posting.ID})
 	if err != nil {
 		t.Fatalf("ApplyToPosting: %v", err)
 	}
