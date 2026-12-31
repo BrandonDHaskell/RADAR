@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -98,9 +99,33 @@ func TestCloseApplication(t *testing.T) {
 		t.Fatalf("ApplyToPosting: %v", err)
 	}
 
+	open, err := store.ListApplications(ctx, pool, false)
+	if err != nil {
+		t.Fatalf("ListApplications: %v", err)
+	}
+	if !slices.ContainsFunc(open, func(s store.ApplicationSummary) bool { return s.ID == a.ID }) {
+		t.Error("open application is missing from the default list")
+	}
+
 	closed, err := store.CloseApplication(ctx, pool, a.ID, "closed_rejected")
 	if err != nil {
 		t.Fatalf("CloseApplication: %v", err)
+	}
+	listed := func(includeClosed bool) bool {
+		t.Helper()
+		applications, err := store.ListApplications(ctx, pool, includeClosed)
+		if err != nil {
+			t.Fatalf("ListApplications: %v", err)
+		}
+		return slices.ContainsFunc(applications, func(s store.ApplicationSummary) bool {
+			return s.ID == a.ID && s.PostingID == posting.ID && s.CompanyName == "Close Test Co"
+		})
+	}
+	if listed(false) {
+		t.Error("closed application is in the default list, want it hidden")
+	}
+	if !listed(true) {
+		t.Error("closed application is missing from the full list")
 	}
 	if closed.Status != "closed_rejected" {
 		t.Errorf("Status = %q, want %q", closed.Status, "closed_rejected")

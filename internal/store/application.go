@@ -112,3 +112,46 @@ func CloseApplication(ctx context.Context, pool *pgxpool.Pool, applicationID int
 	}
 	return a, nil
 }
+
+// ApplicationSummary is an application joined with its posting's title and
+// company, for listing.
+type ApplicationSummary struct {
+	ID               int64
+	PostingID        int64
+	CompanyName      string
+	PostingTitle     string
+	Status           string
+	AppliedAt        *time.Time
+	NextFollowUpDate *time.Time
+}
+
+// ListApplications returns applications, newest first. Closed and withdrawn
+// ones are left out unless includeClosed is set.
+func ListApplications(ctx context.Context, pool *pgxpool.Pool, includeClosed bool) ([]ApplicationSummary, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT a.id, a.posting_id, c.name, p.title, a.status, a.applied_at, a.next_follow_up_date
+		FROM applications a
+		JOIN postings p ON p.id = a.posting_id
+		JOIN companies c ON c.id = p.company_id
+		WHERE $1::boolean OR a.`+openApplicationStatusFilter+`
+		ORDER BY a.applied_at DESC NULLS LAST, a.id DESC
+	`, includeClosed)
+	if err != nil {
+		return nil, fmt.Errorf("listing applications: %w", err)
+	}
+	defer rows.Close()
+
+	var applications []ApplicationSummary
+	for rows.Next() {
+		var a ApplicationSummary
+		if err := rows.Scan(&a.ID, &a.PostingID, &a.CompanyName, &a.PostingTitle, &a.Status,
+			&a.AppliedAt, &a.NextFollowUpDate); err != nil {
+			return nil, fmt.Errorf("scanning application: %w", err)
+		}
+		applications = append(applications, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing applications: %w", err)
+	}
+	return applications, nil
+}

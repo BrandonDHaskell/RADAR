@@ -31,6 +31,7 @@ type viewModel struct {
 }
 
 type entryView struct {
+	ID             int64
 	Title          string
 	Company        string
 	Location       string
@@ -75,6 +76,7 @@ func Render(w io.Writer, format Format, postings []store.DigestPosting) error {
 
 func toView(p store.DigestPosting) entryView {
 	v := entryView{
+		ID:       p.ID,
 		Title:    p.Title,
 		Company:  p.CompanyName,
 		Location: p.Location,
