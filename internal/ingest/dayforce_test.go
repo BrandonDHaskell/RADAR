@@ -108,3 +108,36 @@ func TestNormalizeDayforceJobNoSalaryLeavesNil(t *testing.T) {
 		t.Errorf("SalaryMin/Max = %v/%v, want nil when Dayforce omits hiring rate fields", got.SalaryMin, got.SalaryMax)
 	}
 }
+
+func TestNormalizeDayforceJobsMergesRepeatedReferenceNumbers(t *testing.T) {
+	denver := dayforceJob{ReferenceNumber: 1, Title: "Manager of Tax", City: "Denver", State: "CO", Country: "US"}
+	greenwood := dayforceJob{ReferenceNumber: 1, Title: "Manager of Tax", City: "Greenwood Village", State: "CO", Country: "US"}
+	remote := dayforceJob{ReferenceNumber: 2, Title: "Product Designer", IsVirtualLocation: true}
+	onSite := dayforceJob{ReferenceNumber: 2, Title: "Product Designer", State: "CO", Country: "US"}
+	single := dayforceJob{ReferenceNumber: 3, Title: "Analyst", City: "Boston", State: "MA", Country: "US"}
+
+	for name, jobs := range map[string][]dayforceJob{
+		"feed order":    {denver, remote, greenwood, onSite, single},
+		"reverse order": {single, onSite, greenwood, remote, denver},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := make(map[string]NormalizedPosting)
+			postings := normalizeDayforceJobs(jobs)
+			for _, p := range postings {
+				got[p.ExternalID] = p
+			}
+			if len(postings) != 3 || len(got) != 3 {
+				t.Fatalf("got %d postings with %d distinct ids, want 3 and 3", len(postings), len(got))
+			}
+			if want := "Denver, CO, US; Greenwood Village, CO, US"; got["1"].Location != want {
+				t.Errorf("Location = %q, want %q", got["1"].Location, want)
+			}
+			if !got["2"].IsRemote || got["2"].Location != "CO, US" {
+				t.Errorf("remote and on-site copies gave (remote=%v, %q), want (true, %q)", got["2"].IsRemote, got["2"].Location, "CO, US")
+			}
+			if got["3"].IsRemote || got["3"].Location != "Boston, MA, US" {
+				t.Errorf("single job gave (remote=%v, %q), want it unchanged", got["3"].IsRemote, got["3"].Location)
+			}
+		})
+	}
+}
