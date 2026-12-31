@@ -120,7 +120,7 @@ func TestRunPipelineScreensEmbedsScoresAndVerdicts(t *testing.T) {
 	llmProvider := &countingLLM{}
 
 	var progress []string
-	res, err := match.RunPipeline(ctx, pool, embedder, "test-embed-model", llmProvider, "test-llm-model", profile, 40, 0, func(m string) { progress = append(progress, m) })
+	res, err := match.RunPipeline(ctx, pool, embedder, "test-embed-model", llmProvider, "test-llm-model", profile, store.VerdictLimits{PoolSize: 200, PerRun: 40}, func(m string) { progress = append(progress, m) })
 	if err != nil {
 		t.Fatalf("RunPipeline: %v", err)
 	}
@@ -239,7 +239,7 @@ func TestRunPipelineRespectsLLMTopK(t *testing.T) {
 	embedder := &countingEmbedder{}
 	llmProvider := &countingLLM{}
 
-	res, err := match.RunPipeline(ctx, pool, embedder, "test-embed-model", llmProvider, "test-llm-model", profile, 2, 0, func(string) {})
+	res, err := match.RunPipeline(ctx, pool, embedder, "test-embed-model", llmProvider, "test-llm-model", profile, store.VerdictLimits{PoolSize: 200, PerRun: 2}, func(string) {})
 	if err != nil {
 		t.Fatalf("RunPipeline: %v", err)
 	}
@@ -280,7 +280,7 @@ func TestRunPipelineReportsVerdictFailures(t *testing.T) {
 	}
 
 	res, err := match.RunPipeline(ctx, pool, &countingEmbedder{}, "test-embed-model", failingLLM{}, "test-llm-model",
-		testPipelineProfile("verdict-fail-hash"), 40, 0, func(string) {})
+		testPipelineProfile("verdict-fail-hash"), store.VerdictLimits{PoolSize: 200, PerRun: 40}, func(string) {})
 	if err != nil {
 		t.Fatalf("RunPipeline: %v", err)
 	}
@@ -291,5 +291,44 @@ func TestRunPipelineReportsVerdictFailures(t *testing.T) {
 	if len(res.VerdictFailures) != 1 || !strings.Contains(res.VerdictFailures[0], "Verdict Fail Co, Automation Engineer") ||
 		!strings.Contains(res.VerdictFailures[0], "status 401") {
 		t.Errorf("VerdictFailures = %q, want one entry naming the posting and the cause", res.VerdictFailures)
+	}
+}
+
+func TestRunPipelineStopsOnceVerdictPoolIsJudged(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+	token := fmt.Sprintf("test-verdictpool-%d", time.Now().UnixNano())
+
+	company, err := store.CreateCompany(ctx, pool, store.NewCompany{
+		Name: "Verdict Pool Co", ATSType: "greenhouse", ATSToken: token,
+	})
+	if err != nil {
+		t.Fatalf("CreateCompany: %v", err)
+	}
+	t.Cleanup(func() { pool.Exec(context.Background(), "DELETE FROM companies WHERE id = $1", company.ID) })
+
+	for i := range 5 {
+		externalID := fmt.Sprintf("pool-%d", i)
+		if _, err := store.UpsertPosting(ctx, pool, store.PostingUpsert{
+			CompanyID: company.ID, Source: "greenhouse", ExternalID: externalID, Title: "Automation Engineer " + externalID,
+			CanonicalKey: "verdict pool co|automation engineer|" + externalID, ContentHash: "hash-" + externalID,
+		}); err != nil {
+			t.Fatalf("UpsertPosting(%s): %v", externalID, err)
+		}
+	}
+
+	profile := testPipelineProfile("verdict-pool-hash")
+	limits := store.VerdictLimits{PoolSize: 3, PerRun: 2}
+
+	// Three of the five postings fit in the pool: two now, one next, then none.
+	for run, want := range []int{2, 1, 0} {
+		res, err := match.RunPipeline(ctx, pool, &countingEmbedder{}, "test-embed-model", &countingLLM{}, "test-llm-model",
+			profile, limits, func(string) {})
+		if err != nil {
+			t.Fatalf("RunPipeline (run %d): %v", run+1, err)
+		}
+		if res.VerdictsRequested != want {
+			t.Errorf("run %d: VerdictsRequested = %d, want %d", run+1, res.VerdictsRequested, want)
+		}
 	}
 }

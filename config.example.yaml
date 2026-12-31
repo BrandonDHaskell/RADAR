@@ -12,6 +12,7 @@ llm:
 
 match:
   llm_top_k: 40            # LLM verdicts per run, global across all boards
+  verdict_pool_size: 200   # only the top N postings by semantic score ever get a verdict
   min_semantic_score: 0.0  # optional floor; 0 disables
   triage:                  # optional local go/no-go tier, not yet implemented
     enabled: false

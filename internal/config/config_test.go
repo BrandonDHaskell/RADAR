@@ -57,6 +57,9 @@ func TestLoadDefaultsMatchConfig(t *testing.T) {
 	if cfg.Match.LLMTopK != 40 {
 		t.Errorf("Match.LLMTopK = %d, want 40", cfg.Match.LLMTopK)
 	}
+	if cfg.Match.VerdictPoolSize != 200 {
+		t.Errorf("Match.VerdictPoolSize = %d, want 200", cfg.Match.VerdictPoolSize)
+	}
 	if cfg.Match.MinSemanticScore != 0 {
 		t.Errorf("Match.MinSemanticScore = %v, want 0", cfg.Match.MinSemanticScore)
 	}
@@ -72,6 +75,8 @@ func TestLoadRejectsInvalidMatchConfig(t *testing.T) {
 	}{
 		{"zero top k", "match:\n  llm_top_k: 0\n"},
 		{"negative top k", "match:\n  llm_top_k: -1\n"},
+		{"zero verdict pool", "match:\n  verdict_pool_size: 0\n"},
+		{"negative verdict pool", "match:\n  verdict_pool_size: -1\n"},
 		{"negative min score", "match:\n  llm_top_k: 40\n  min_semantic_score: -0.1\n"},
 		{"min score at 1", "match:\n  llm_top_k: 40\n  min_semantic_score: 1.0\n"},
 	}

@@ -122,14 +122,18 @@ var syncCmd = &cobra.Command{
 
 		// Stage 2: run the evaluation pipeline once, corpus-wide: screen,
 		// embed, recompute semantic scores, then request verdicts for the
-		// top-K shortlist. This runs even when the fetch loop above was
+		// best-ranked postings that lack one. This runs even when the fetch loop above was
 		// filtered to one company, since a profile edit or a newly-passed
 		// posting from an earlier sync can still be due for evaluation.
 		embedder := embed.NewVoyageProvider(cfg.Embedding.APIKey, cfg.Embedding.Model, cfg.Embedding.Dimension)
 		llmProvider := llm.NewAnthropicProvider(cfg.LLM.APIKey, cfg.LLM.Model)
 
 		pipelineResult, pipelineErr := match.RunPipeline(ctx, pool, embedder, cfg.Embedding.Model, llmProvider, cfg.LLM.Model,
-			profile, cfg.Match.LLMTopK, cfg.Match.MinSemanticScore,
+			profile, store.VerdictLimits{
+				PoolSize:         cfg.Match.VerdictPoolSize,
+				PerRun:           cfg.Match.LLMTopK,
+				MinSemanticScore: cfg.Match.MinSemanticScore,
+			},
 			func(msg string) { fmt.Fprintln(os.Stderr, msg) })
 		fmt.Printf("screened %d (excluded %d), embedded %d, semantic %d, verdicts %d requested / %d written / %d failed\n",
 			pipelineResult.Screened, pipelineResult.Excluded, pipelineResult.Embedded, pipelineResult.SemanticScored,

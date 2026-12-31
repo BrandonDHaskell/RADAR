@@ -85,7 +85,7 @@ func TestArchivedCompanyPostingsAreHidden(t *testing.T) {
 		}
 		report("RefreshSemanticScores", scored)
 
-		verdicts, err := store.VerdictCandidatePool(ctx, pool, "new-profile", 0, 1000)
+		verdicts, err := store.VerdictCandidatePool(ctx, pool, "new-profile", store.VerdictLimits{PoolSize: 1000, PerRun: 1000})
 		if err != nil {
 			t.Fatalf("VerdictCandidatePool: %v", err)
 		}

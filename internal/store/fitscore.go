@@ -80,32 +80,51 @@ func RefreshSemanticScores(ctx context.Context, pool *pgxpool.Pool, profileEmbed
 	return tag.RowsAffected(), nil
 }
 
-// VerdictCandidatePool returns, ranked by semantic score descending and
-// capped at limit, open screened-in postings with a current embedding that
-// have no verdict yet, or whose verdict is stale against profileHash or the
-// posting's current content_hash. A posting whose LLM call previously
-// failed has a row with llm_verdict NULL and thus stays in the pool
-// automatically; a posting below the cutoff stays in the pool too and is
-// picked up once it ranks into the top K. This single query is Stage 4's
+// VerdictLimits bounds which postings get an LLM verdict.
+type VerdictLimits struct {
+	// PoolSize is how many of the best-ranked postings are worth a verdict at
+	// all. Already-judged postings keep their place in it, so once the whole
+	// pool is judged, a run with nothing new requests nothing.
+	PoolSize int
+	// PerRun caps the verdicts requested in one run.
+	PerRun int
+	// MinSemanticScore is an optional floor; 0 disables it.
+	MinSemanticScore float64
+}
+
+// VerdictCandidatePool returns the postings that need an LLM verdict, best
+// semantic score first. It ranks every open screened-in posting with a
+// current embedding, keeps the top limits.PoolSize, and from those selects
+// up to limits.PerRun that have no verdict yet, or whose verdict is stale
+// against profileHash or the posting's current content_hash. A posting whose
+// LLM call previously failed has a row with llm_verdict NULL and is thus
+// selected again while it ranks in the pool. This single query is Stage 4's
 // gate and its retry mechanism at once.
 // Postings not seen recently are left out; see recentlySeenFilter.
-func VerdictCandidatePool(ctx context.Context, pool *pgxpool.Pool, profileHash string, minSemanticScore float64, limit int) ([]int64, error) {
+func VerdictCandidatePool(ctx context.Context, pool *pgxpool.Pool, profileHash string, limits VerdictLimits) ([]int64, error) {
 	rows, err := pool.Query(ctx, `
-		SELECT p.id
-		FROM postings p
-		JOIN companies c ON c.id = p.company_id
-		JOIN posting_embeddings pe ON pe.posting_id = p.id AND pe.content_hash = p.content_hash
-		LEFT JOIN fit_scores fs ON fs.posting_id = p.id
-		WHERE p.is_open = true AND p.screen_status = 'passed' AND c.status <> 'archived'
-		  AND `+recentlySeenFilter+`
-		  AND (fs.posting_id IS NULL
-		       OR fs.llm_verdict IS NULL
-		       OR fs.verdict_profile_hash IS DISTINCT FROM $1
-		       OR fs.verdict_content_hash IS DISTINCT FROM p.content_hash)
-		  AND (fs.semantic_score IS NULL OR fs.semantic_score >= $2)
-		ORDER BY fs.semantic_score DESC NULLS LAST
-		LIMIT $3
-	`, profileHash, minSemanticScore, limit)
+		WITH ranked AS (
+			SELECT p.id, fs.semantic_score,
+			       (fs.llm_verdict IS NULL
+			        OR fs.verdict_profile_hash IS DISTINCT FROM $1
+			        OR fs.verdict_content_hash IS DISTINCT FROM p.content_hash) AS needs_verdict
+			FROM postings p
+			JOIN companies c ON c.id = p.company_id
+			JOIN posting_embeddings pe ON pe.posting_id = p.id AND pe.content_hash = p.content_hash
+			LEFT JOIN fit_scores fs ON fs.posting_id = p.id
+			WHERE p.is_open = true AND p.screen_status = 'passed' AND c.status <> 'archived'
+			  AND `+recentlySeenFilter+`
+			  AND (fs.semantic_score IS NULL OR fs.semantic_score >= $2)
+			-- p.id breaks ties, so the pool's edge is the same on every run.
+			ORDER BY fs.semantic_score DESC NULLS LAST, p.id
+			LIMIT $3
+		)
+		SELECT id
+		FROM ranked
+		WHERE needs_verdict
+		ORDER BY semantic_score DESC NULLS LAST, id
+		LIMIT $4
+	`, profileHash, limits.MinSemanticScore, limits.PoolSize, limits.PerRun)
 	if err != nil {
 		return nil, fmt.Errorf("selecting verdict candidate pool: %w", err)
 	}

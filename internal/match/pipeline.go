@@ -29,9 +29,8 @@ type PipelineResult struct {
 
 // RunPipeline runs the corpus-wide evaluation pipeline once: screen
 // (Stage 0), embed new or changed postings (Stage 2), recompute semantic
-// scores (Stage 3), then request LLM verdicts for the top llmTopK
-// candidates by semantic score (Stage 4, optionally floored at
-// minSemanticScore).
+// scores (Stage 3), then request LLM verdicts for the best-ranked postings
+// that need one, within limits (Stage 4).
 //
 // Callers should run this once per sync regardless of whether the fetch
 // loop that preceded it was filtered to one company: the invariants here
@@ -45,7 +44,7 @@ type PipelineResult struct {
 //
 // progress receives a short message before each slow stage and after each
 // verdict, since a run can take several minutes.
-func RunPipeline(ctx context.Context, pool *pgxpool.Pool, embedder embed.Provider, embedModel string, llmProvider llm.Provider, llmModel string, profile *Profile, llmTopK int, minSemanticScore float64, progress func(string)) (PipelineResult, error) {
+func RunPipeline(ctx context.Context, pool *pgxpool.Pool, embedder embed.Provider, embedModel string, llmProvider llm.Provider, llmModel string, profile *Profile, limits store.VerdictLimits, progress func(string)) (PipelineResult, error) {
 	var res PipelineResult
 	var errs []error
 
@@ -74,7 +73,7 @@ func RunPipeline(ctx context.Context, pool *pgxpool.Pool, embedder embed.Provide
 		res.SemanticScored = scored
 	}
 
-	if err := runVerdictStage(ctx, pool, llmProvider, llmModel, profile, llmTopK, minSemanticScore, progress, &res); err != nil {
+	if err := runVerdictStage(ctx, pool, llmProvider, llmModel, profile, limits, progress, &res); err != nil {
 		errs = append(errs, fmt.Errorf("verdicts: %w", err))
 	}
 
@@ -131,14 +130,14 @@ func formatEmbeddingText(companyName, title, department, location, description s
 	return strings.TrimSpace(b.String())
 }
 
-// runVerdictStage is Stage 4: build the verdict candidate pool, take the
-// top llmTopK by semantic score, and request a verdict for each. A failed
+// runVerdictStage is Stage 4: select the postings that need a verdict within
+// limits, best semantic score first, and request one for each. A failed
 // or invalid verdict is written with only the failure note and no hashes,
 // which leaves the posting in the pool for automatic retry next run; no
 // separate retry bookkeeping is needed. Counts and failure reasons are
 // recorded in res as it goes, so they are accurate even on an early return.
-func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Provider, llmModel string, profile *Profile, llmTopK int, minSemanticScore float64, progress func(string), res *PipelineResult) error {
-	candidateIDs, err := store.VerdictCandidatePool(ctx, pool, profile.Hash, minSemanticScore, llmTopK)
+func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Provider, llmModel string, profile *Profile, limits store.VerdictLimits, progress func(string), res *PipelineResult) error {
+	candidateIDs, err := store.VerdictCandidatePool(ctx, pool, profile.Hash, limits)
 	if err != nil {
 		return err
 	}
