@@ -74,7 +74,7 @@ func DigestPostings(ctx context.Context, pool *pgxpool.Pool, profileHash, minVer
 			FROM postings p
 			JOIN companies c ON c.id = p.company_id
 			LEFT JOIN fit_scores fs ON fs.posting_id = p.id
-			WHERE p.is_open = true AND p.screen_status != 'excluded'
+			WHERE p.is_open = true AND p.screen_status != 'excluded' AND c.status <> 'archived'
 			  AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.posting_id = p.id)
 		)
 		SELECT id, title, company_name, coalesce(location, ''), is_remote,

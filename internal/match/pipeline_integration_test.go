@@ -2,8 +2,10 @@ package match_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -236,5 +238,47 @@ func TestRunPipelineRespectsLLMTopK(t *testing.T) {
 	}
 	if got := atomic.LoadInt32(&llmProvider.calls); got != 2 {
 		t.Errorf("llmProvider.calls = %d, want 2 (llm_top_k gate)", got)
+	}
+}
+
+// failingLLM fails every request, as a revoked API key would.
+type failingLLM struct{}
+
+func (failingLLM) FitVerdict(ctx context.Context, systemPrompt, userPrompt string) (*llm.Verdict, error) {
+	return nil, errors.New("status 401: invalid api key")
+}
+
+func TestRunPipelineReportsVerdictFailures(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+	token := fmt.Sprintf("test-verdictfail-%d", time.Now().UnixNano())
+
+	company, err := store.CreateCompany(ctx, pool, store.NewCompany{
+		Name: "Verdict Fail Co", ATSType: "greenhouse", ATSToken: token,
+	})
+	if err != nil {
+		t.Fatalf("CreateCompany: %v", err)
+	}
+	t.Cleanup(func() { pool.Exec(context.Background(), "DELETE FROM companies WHERE id = $1", company.ID) })
+
+	if _, err := store.UpsertPosting(ctx, pool, store.PostingUpsert{
+		CompanyID: company.ID, Source: "greenhouse", ExternalID: token, Title: "Automation Engineer",
+		CanonicalKey: "verdict fail co|automation engineer|", ContentHash: "hash-1",
+	}); err != nil {
+		t.Fatalf("UpsertPosting: %v", err)
+	}
+
+	res, err := match.RunPipeline(ctx, pool, &countingEmbedder{}, "test-embed-model", failingLLM{}, "test-llm-model",
+		testPipelineProfile("verdict-fail-hash"), 40, 0)
+	if err != nil {
+		t.Fatalf("RunPipeline: %v", err)
+	}
+	if res.VerdictsRequested != 1 || res.VerdictsFailed != 1 || res.VerdictsWritten != 0 {
+		t.Errorf("verdicts requested/failed/written = %d/%d/%d, want 1/1/0",
+			res.VerdictsRequested, res.VerdictsFailed, res.VerdictsWritten)
+	}
+	if len(res.VerdictFailures) != 1 || !strings.Contains(res.VerdictFailures[0], "Verdict Fail Co, Automation Engineer") ||
+		!strings.Contains(res.VerdictFailures[0], "status 401") {
+		t.Errorf("VerdictFailures = %q, want one entry naming the posting and the cause", res.VerdictFailures)
 	}
 }

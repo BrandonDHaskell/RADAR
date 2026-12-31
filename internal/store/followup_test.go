@@ -31,7 +31,7 @@ func TestListFollowUps(t *testing.T) {
 		t.Fatalf("UpsertPosting A: %v", err)
 	}
 	yesterday := time.Now().AddDate(0, 0, -1)
-	appA, err := store.ApplyToPosting(ctx, pool, postingA.ID, "", false, &yesterday)
+	appA, err := store.ApplyToPosting(ctx, pool, store.ApplyInput{PostingID: postingA.ID, FollowUpDate: &yesterday})
 	if err != nil {
 		t.Fatalf("ApplyToPosting A: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestListFollowUps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpsertPosting B: %v", err)
 	}
-	appB, err := store.ApplyToPosting(ctx, pool, postingB.ID, "", false, nil)
+	appB, err := store.ApplyToPosting(ctx, pool, store.ApplyInput{PostingID: postingB.ID})
 	if err != nil {
 		t.Fatalf("ApplyToPosting B: %v", err)
 	}
@@ -64,7 +64,7 @@ func TestListFollowUps(t *testing.T) {
 		t.Fatalf("UpsertPosting C: %v", err)
 	}
 	future := time.Now().AddDate(0, 1, 0)
-	if _, err := store.ApplyToPosting(ctx, pool, postingC.ID, "", false, &future); err != nil {
+	if _, err := store.ApplyToPosting(ctx, pool, store.ApplyInput{PostingID: postingC.ID, FollowUpDate: &future}); err != nil {
 		t.Fatalf("ApplyToPosting C: %v", err)
 	}
 
@@ -76,7 +76,7 @@ func TestListFollowUps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpsertPosting D: %v", err)
 	}
-	appD, err := store.ApplyToPosting(ctx, pool, postingD.ID, "", false, &yesterday)
+	appD, err := store.ApplyToPosting(ctx, pool, store.ApplyInput{PostingID: postingD.ID, FollowUpDate: &yesterday})
 	if err != nil {
 		t.Fatalf("ApplyToPosting D: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestListFollowUps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpsertPosting E: %v", err)
 	}
-	appE, err := store.ApplyToPosting(ctx, pool, postingE.ID, "", false, nil)
+	appE, err := store.ApplyToPosting(ctx, pool, store.ApplyInput{PostingID: postingE.ID})
 	if err != nil {
 		t.Fatalf("ApplyToPosting E: %v", err)
 	}

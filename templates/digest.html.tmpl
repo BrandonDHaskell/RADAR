@@ -35,6 +35,7 @@
     {{if .Location}}{{if .Verdict}} &middot;{{end}} {{.Location}}{{end}}
     {{if .SalaryRange}} &middot; {{.SalaryRange}}{{end}}
     {{if .SemanticScore}} &middot; semantic {{.SemanticScore}}{{end}}
+    &middot; posting ID {{.ID}}
   </div>
   {{if .Reasoning}}<p class="reasoning">{{.Reasoning}}</p>{{end}}
   <a class="apply" href="{{.ApplyURL}}">Apply &rarr;</a>

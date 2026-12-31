@@ -67,7 +67,8 @@ func RefreshSemanticScores(ctx context.Context, pool *pgxpool.Pool, profileEmbed
 		SELECT pe.posting_id, 1 - (pe.embedding <=> $1), now()
 		FROM posting_embeddings pe
 		JOIN postings p ON p.id = pe.posting_id
-		WHERE p.is_open = true AND p.screen_status = 'passed'
+		JOIN companies c ON c.id = p.company_id
+		WHERE p.is_open = true AND p.screen_status = 'passed' AND c.status <> 'archived'
 		  AND pe.content_hash = p.content_hash
 		ON CONFLICT (posting_id) DO UPDATE SET
 			semantic_score = EXCLUDED.semantic_score,
@@ -91,9 +92,10 @@ func VerdictCandidatePool(ctx context.Context, pool *pgxpool.Pool, profileHash s
 	rows, err := pool.Query(ctx, `
 		SELECT p.id
 		FROM postings p
+		JOIN companies c ON c.id = p.company_id
 		JOIN posting_embeddings pe ON pe.posting_id = p.id AND pe.content_hash = p.content_hash
 		LEFT JOIN fit_scores fs ON fs.posting_id = p.id
-		WHERE p.is_open = true AND p.screen_status = 'passed'
+		WHERE p.is_open = true AND p.screen_status = 'passed' AND c.status <> 'archived'
 		  AND (fs.posting_id IS NULL
 		       OR fs.llm_verdict IS NULL
 		       OR fs.verdict_profile_hash IS DISTINCT FROM $1

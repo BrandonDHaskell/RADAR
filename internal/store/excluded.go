@@ -22,7 +22,7 @@ func ExcludedPostings(ctx context.Context, pool *pgxpool.Pool, limit int) ([]Exc
 	rows, err := pool.Query(ctx, `
 		SELECT c.name, p.title, coalesce(p.screen_reason, '')
 		FROM postings p JOIN companies c ON c.id = p.company_id
-		WHERE p.is_open = true AND p.screen_status = 'excluded'
+		WHERE p.is_open = true AND p.screen_status = 'excluded' AND c.status <> 'archived'
 		ORDER BY p.updated_at DESC
 		LIMIT $1
 	`, limit)

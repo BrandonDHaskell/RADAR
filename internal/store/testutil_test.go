@@ -10,6 +10,8 @@ import (
 	"github.com/BrandonDHaskell/RADAR/internal/store"
 )
 
+func ptr[T any](v T) *T { return &v }
+
 // openTestPool skips the test if DATABASE_URL is not set; otherwise it
 // returns a connection pool with migrations applied, closed automatically
 // via t.Cleanup.

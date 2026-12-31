@@ -22,6 +22,9 @@ type PipelineResult struct {
 	VerdictsRequested int
 	VerdictsWritten   int
 	VerdictsFailed    int
+	// VerdictFailures says why each failed verdict failed, one entry per
+	// posting. Failures are retried next run, so they are not errors.
+	VerdictFailures []string
 }
 
 // RunPipeline runs the corpus-wide evaluation pipeline once: screen
@@ -66,11 +69,9 @@ func RunPipeline(ctx context.Context, pool *pgxpool.Pool, embedder embed.Provide
 		res.SemanticScored = scored
 	}
 
-	requested, written, failed, err := runVerdictStage(ctx, pool, llmProvider, llmModel, profile, llmTopK, minSemanticScore)
-	if err != nil {
+	if err := runVerdictStage(ctx, pool, llmProvider, llmModel, profile, llmTopK, minSemanticScore, &res); err != nil {
 		errs = append(errs, fmt.Errorf("verdicts: %w", err))
 	}
-	res.VerdictsRequested, res.VerdictsWritten, res.VerdictsFailed = requested, written, failed
 
 	return res, errors.Join(errs...)
 }
@@ -129,21 +130,22 @@ func formatEmbeddingText(companyName, title, department, location, description s
 // top llmTopK by semantic score, and request a verdict for each. A failed
 // or invalid verdict is written with only the failure note and no hashes,
 // which leaves the posting in the pool for automatic retry next run; no
-// separate retry bookkeeping is needed.
-func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Provider, llmModel string, profile *Profile, llmTopK int, minSemanticScore float64) (requested, written, failed int, err error) {
+// separate retry bookkeeping is needed. Counts and failure reasons are
+// recorded in res as it goes, so they are accurate even on an early return.
+func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Provider, llmModel string, profile *Profile, llmTopK int, minSemanticScore float64, res *PipelineResult) error {
 	candidateIDs, err := store.VerdictCandidatePool(ctx, pool, profile.Hash, minSemanticScore, llmTopK)
 	if err != nil {
-		return 0, 0, 0, err
+		return err
 	}
 	if len(candidateIDs) == 0 {
-		return 0, 0, 0, nil
+		return nil
 	}
 
 	details, err := store.PostingDetails(ctx, pool, candidateIDs)
 	if err != nil {
-		return 0, 0, 0, err
+		return err
 	}
-	requested = len(details)
+	res.VerdictsRequested = len(details)
 
 	systemPrompt := buildSystemPrompt(profile)
 
@@ -161,9 +163,10 @@ func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Pr
 				PostingID:    d.ID,
 				LLMReasoning: &reason,
 			}); upsertErr != nil {
-				return requested, written, failed, upsertErr
+				return upsertErr
 			}
-			failed++
+			res.VerdictsFailed++
+			res.VerdictFailures = append(res.VerdictFailures, fmt.Sprintf("%s, %s: %s", d.CompanyName, d.Title, reason))
 			continue
 		}
 
@@ -180,10 +183,10 @@ func runVerdictStage(ctx context.Context, pool *pgxpool.Pool, llmProvider llm.Pr
 			VerdictProfileHash: &profileHash,
 			VerdictContentHash: &contentHash,
 		}); upsertErr != nil {
-			return requested, written, failed, upsertErr
+			return upsertErr
 		}
-		written++
+		res.VerdictsWritten++
 	}
 
-	return requested, written, failed, nil
+	return nil
 }

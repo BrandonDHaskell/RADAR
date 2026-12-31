@@ -15,7 +15,7 @@ func f32Ptr(f float32) *float32 { return &f }
 func samplePostings() []store.DigestPosting {
 	return []store.DigestPosting{
 		{
-			ID:             1,
+			ID:             4711,
 			Title:          "Automation Engineer",
 			CompanyName:    "Acme",
 			Location:       "Remote",
@@ -48,6 +48,7 @@ func TestRenderMarkdownIncludesEntryFields(t *testing.T) {
 
 	for _, want := range []string{
 		"Automation Engineer at Acme",
+		"Posting ID: 4711",
 		"Verdict: pursue",
 		"automation-engineer",
 		"Remote",
@@ -74,6 +75,7 @@ func TestRenderHTMLIncludesEntryFields(t *testing.T) {
 	for _, want := range []string{
 		"<!DOCTYPE html>",
 		"Automation Engineer at Acme",
+		"posting ID 4711",
 		"verdict-pursue",
 		"automation-engineer",
 		"USD 120,000 - 150,000",

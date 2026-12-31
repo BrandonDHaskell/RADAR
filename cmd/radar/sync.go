@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -34,6 +36,9 @@ var syncFetchers = map[string]func(*ingest.Client) ingest.Fetcher{
 var syncCmd = &cobra.Command{
 	Use:   "sync",
 	Short: "Fetch, normalize, embed, and score postings for confirmed companies",
+	Long: "Fetch, normalize, embed, and score postings for confirmed companies.\n\n" +
+		"One failing board does not stop the others, but sync exits non-zero if any board fails, the evaluation " +
+		"pipeline reports an error, or every requested verdict fails. Individual failed verdicts are retried on the next sync.",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if syncSource != "" {
 			if _, ok := syncFetchers[syncSource]; !ok {
@@ -69,7 +74,7 @@ var syncCmd = &cobra.Command{
 		// Stage 1: fetch and reconcile each confirmed board. --source and
 		// --company scope this loop only; the evaluation pipeline below
 		// always runs corpus-wide (see RunPipeline's doc comment).
-		var synced int
+		var matched, failedBoards int
 		for _, c := range companies {
 			if syncCompany != 0 && c.ID != syncCompany {
 				continue
@@ -85,20 +90,22 @@ var syncCmd = &cobra.Command{
 				fmt.Fprintf(os.Stderr, "warning: %s has ats_type %s but no token, skipping\n", c.Name, c.ATSType)
 				continue
 			}
+			matched++
 			fetcher := newFetcher(client)
 
 			postings, err := fetcher.Fetch(ctx, c.ATSToken)
 			if err != nil {
+				failedBoards++
 				fmt.Fprintf(os.Stderr, "sync %s: %v\n", c.Name, err)
 				continue
 			}
 
 			result, err := dedup.Sync(ctx, pool, c.ID, fetcher.Source(), c.Name, postings, syncAllowEmpty)
 			if err != nil {
+				failedBoards++
 				fmt.Fprintf(os.Stderr, "sync %s: %v\n", c.Name, err)
 				continue
 			}
-			synced++
 			if result.ExpirySkipped {
 				fmt.Fprintf(os.Stderr,
 					"warning: %s returned 0 postings but %d are open; skipped closing them (re-run with --allow-empty if the board is truly empty)\n",
@@ -109,7 +116,7 @@ var syncCmd = &cobra.Command{
 				c.Name, result.Inserted, result.Updated, result.Unchanged, result.Closed)
 		}
 
-		if synced == 0 {
+		if matched == 0 {
 			fmt.Println("no confirmed companies matched (check ATS type, --source, or --company)")
 		}
 
@@ -121,18 +128,46 @@ var syncCmd = &cobra.Command{
 		embedder := embed.NewVoyageProvider(cfg.Embedding.APIKey, cfg.Embedding.Model, cfg.Embedding.Dimension)
 		llmProvider := llm.NewAnthropicProvider(cfg.LLM.APIKey, cfg.LLM.Model)
 
-		pipelineResult, err := match.RunPipeline(ctx, pool, embedder, cfg.Embedding.Model, llmProvider, cfg.LLM.Model,
+		pipelineResult, pipelineErr := match.RunPipeline(ctx, pool, embedder, cfg.Embedding.Model, llmProvider, cfg.LLM.Model,
 			profile, cfg.Match.LLMTopK, cfg.Match.MinSemanticScore)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "sync: evaluation pipeline: %v\n", err)
-		}
-
 		fmt.Printf("screened %d (excluded %d), embedded %d, semantic %d, verdicts %d requested / %d written / %d failed\n",
 			pipelineResult.Screened, pipelineResult.Excluded, pipelineResult.Embedded, pipelineResult.SemanticScored,
 			pipelineResult.VerdictsRequested, pipelineResult.VerdictsWritten, pipelineResult.VerdictsFailed)
+		printVerdictFailures(os.Stderr, pipelineResult.VerdictFailures)
 
-		return nil
+		return syncError(matched, failedBoards, pipelineResult, pipelineErr)
 	},
+}
+
+// maxVerdictFailuresShown keeps one shared cause, such as a bad API key,
+// from printing a line per posting.
+const maxVerdictFailuresShown = 3
+
+func printVerdictFailures(w io.Writer, failures []string) {
+	shown := failures[:min(len(failures), maxVerdictFailuresShown)]
+	for _, f := range shown {
+		fmt.Fprintf(w, "warning: %s\n", f)
+	}
+	if rest := len(failures) - len(shown); rest > 0 {
+		fmt.Fprintf(w, "warning: and %d more failed verdicts\n", rest)
+	}
+}
+
+// syncError decides whether a finished sync counts as failed, so that a
+// scheduler sees a non-zero exit. Some failed verdicts are tolerated because
+// the next sync retries them; all of them failing points to a real problem.
+func syncError(matched, failedBoards int, res match.PipelineResult, pipelineErr error) error {
+	var errs []error
+	if failedBoards > 0 {
+		errs = append(errs, fmt.Errorf("%d of %d boards failed to sync", failedBoards, matched))
+	}
+	if pipelineErr != nil {
+		errs = append(errs, fmt.Errorf("evaluation pipeline: %w", pipelineErr))
+	}
+	if res.VerdictsRequested > 0 && res.VerdictsFailed == res.VerdictsRequested {
+		errs = append(errs, fmt.Errorf("all %d requested verdicts failed", res.VerdictsRequested))
+	}
+	return errors.Join(errs...)
 }
 
 func init() {

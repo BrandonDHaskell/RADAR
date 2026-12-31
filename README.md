@@ -24,7 +24,7 @@ RADAR is built in phases; each phase is independently useful. Current state:
 | 4.5 | Consolidated matching pipeline: Stage 0 screening, top-K verdict gating, profile hashing | Done |
 | 5 | Digest: Markdown and HTML | Done |
 | 6 | Lever, Ashby, Workable adapters (later extended with Dayforce) | Done |
-| 7 | Application tracking (`apply`, `log`, `followups`, `close`, `contact`) | Done |
+| 7 | Application tracking (`apply`, `applications`, `log`, `followups`, `close`, `contact`) | Done |
 | 8 | Background service (`serve`) | Not started (stub only) |
 | 9 | Discovery (`discover`, Built In SF, best-effort) | Not started (stub only) |
 
@@ -95,9 +95,12 @@ set -a; source .env; set +a
 # 6. Review the results
 ./radar digest --format md --limit 10      # config.example.yaml sets digest.out_path, so this writes to ~/radar-digest.md
 cat ~/radar-digest.md                      # or pass --out /dev/stdout to print directly
+./radar apply <posting_id>                 # the digest shows each posting's id
 ```
 
 `sync` fetches, dedupes, embeds new or changed postings, and scores them (semantic similarity plus an LLM verdict) in one pass. `digest` reads what `sync` already scored; it makes no API calls of its own.
+
+`sync` always finishes the work it can, then exits non-zero if any board failed, the evaluation pipeline reported an error, or every requested verdict failed. A few failed verdicts only print a warning, since the next sync retries them.
 
 Secrets (`DATABASE_URL`, `VOYAGE_API_KEY`, `ANTHROPIC_API_KEY`) come from the environment only, never from `config.yaml`. `~/.config/radar/profile.json` and `~/.config/radar/config.yaml` are personal and are not part of this repo.
 
@@ -108,7 +111,8 @@ radar company add|list|confirm|archive   manage the seed list of companies
 radar sync                               fetch, dedupe, then screen/embed/score/verdict the whole corpus
 radar digest                             render the ranked digest (--format md|html, --limit, --min-verdict, --out)
 radar excluded                           list recently excluded postings, for the weekly false-negative review (--limit)
-radar apply <posting_id>                 mark a posting applied (--resume-variant, --cover-letter, --follow-up)
+radar apply <posting_id>                 mark a posting applied, or update only the flags passed (--resume-variant, --cover-letter, --follow-up DATE|none, --reopen)
+radar applications                       list open applications with their ids (--all includes closed)
 radar log <application_id>               log a correspondence entry (--direction, --channel, --summary, --contact, --follow-up[-date])
 radar followups                          list applications due for follow-up today (--stale N also surfaces no-activity applications)
 radar close <application_id>             close out an application (--status closed_offer|closed_rejected|withdrawn)
