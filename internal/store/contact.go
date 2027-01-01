@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -53,6 +54,15 @@ func CreateContact(ctx context.Context, pool *pgxpool.Pool, in NewContact) (*Con
 		return nil, fmt.Errorf("creating contact: %w", err)
 	}
 	return c, nil
+}
+
+// companyContacts returns the contacts at one company, by name.
+func companyContacts(ctx context.Context, pool *pgxpool.Pool, companyID int64) ([]Contact, error) {
+	all, err := ListContacts(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(c Contact) bool { return c.CompanyID != companyID }), nil
 }
 
 // ListContacts returns every contact, joined with its company's name,

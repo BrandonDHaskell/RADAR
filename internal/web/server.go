@@ -23,14 +23,22 @@ import (
 )
 
 const (
-	maxFormBytes    = 64 << 10
+	maxFormBytes    = 128 << 10
 	shutdownTimeout = 5 * time.Second
 )
 
 //go:embed assets
 var assets embed.FS
 
-var jobsTemplate = template.Must(template.ParseFS(assets, "assets/jobs.html"))
+var (
+	jobsTemplate         = pageTemplate("jobs.html")
+	applicationsTemplate = pageTemplate("applications.html")
+)
+
+// pageTemplate parses one page along with the parts every page shares.
+func pageTemplate(name string) *template.Template {
+	return template.Must(template.New(name).ParseFS(assets, "assets/layout.html", "assets/"+name))
+}
 
 // server holds what the handlers share.
 type server struct {
@@ -51,6 +59,8 @@ func NewHandler(pool *pgxpool.Pool, profileHash func() (string, error)) http.Han
 	mux.Handle("GET /{$}", http.RedirectHandler("/jobs", http.StatusSeeOther))
 	mux.HandleFunc("GET /jobs", handle(s.showJobs))
 	mux.HandleFunc("POST /jobs/{id}/{action}", handle(s.changeJob))
+	mux.HandleFunc("GET /applications", handle(s.showApplications))
+	mux.HandleFunc("POST /applications/{id}/{action}", handle(s.changeApplication))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 
 	static, err := fs.Sub(assets, "assets/static")
@@ -131,6 +141,10 @@ func handle(h func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 			http.Error(w, ue.message, ue.status)
 		case errors.Is(err, store.ErrPostingNotFound):
 			http.Error(w, "That job no longer exists.", http.StatusNotFound)
+		case errors.Is(err, store.ErrApplicationNotFound):
+			http.Error(w, "That application no longer exists.", http.StatusNotFound)
+		case errors.Is(err, store.ErrContactNotFound):
+			http.Error(w, "That contact no longer exists.", http.StatusNotFound)
 		case errors.Is(err, store.ErrApplicationInUse):
 			http.Error(w, "That application has changed since, so it can no longer be undone here.", http.StatusConflict)
 		case errors.Is(err, store.ErrApplicationClosed):
@@ -141,6 +155,70 @@ func handle(h func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 			http.Error(w, "Something went wrong. The terminal running radar web has the details.", http.StatusInternalServerError)
 		}
 	}
+}
+
+// nav is the bar at the top of every page.
+type nav struct {
+	Section          string
+	NewJobs, DueApps int
+}
+
+func (s *server) nav(ctx context.Context, section, profileHash string) (nav, error) {
+	newJobs, err := store.CountNewJobs(ctx, s.pool, profileHash)
+	if err != nil {
+		return nav{}, err
+	}
+	due, err := store.CountDueApplications(ctx, s.pool)
+	if err != nil {
+		return nav{}, err
+	}
+	return nav{Section: section, NewJobs: newJobs, DueApps: due}, nil
+}
+
+// loadProfileHash returns the current profile's hash, or an error that tells
+// the operator what is wrong with the profile.
+func (s *server) loadProfileHash() (string, error) {
+	hash, err := s.profileHash()
+	if err != nil {
+		return "", userError{http.StatusInternalServerError, fmt.Sprintf("Your profile could not be read: %v", err)}
+	}
+	return hash, nil
+}
+
+// noticeView confirms an action. UndoURL, when set, reverses it by posting
+// Fields.
+type noticeView struct {
+	Text, UndoURL string
+	Fields        map[string]string
+}
+
+// parsePastDate reads a date form field that can't be in the future. Today
+// gives the current time.
+func (s *server) parsePastDate(value, what string) (time.Time, error) {
+	d, err := time.ParseInLocation(dateLayout, value, time.Local)
+	if err != nil {
+		return time.Time{}, userError{http.StatusBadRequest, "Enter " + what + "."}
+	}
+	now := s.now()
+	if d.After(now) {
+		return time.Time{}, userError{http.StatusBadRequest, capitalize(what) + " can't be in the future."}
+	}
+	if d.Format(dateLayout) == now.Format(dateLayout) {
+		return now, nil
+	}
+	return d, nil
+}
+
+// parseFollowUp reads an optional follow-up date; an empty one is nil.
+func parseFollowUp(value string) (*time.Time, error) {
+	if value == "" {
+		return nil, nil
+	}
+	d, err := time.Parse(dateLayout, value)
+	if err != nil {
+		return nil, userError{http.StatusBadRequest, "The follow-up date isn't a valid date."}
+	}
+	return &d, nil
 }
 
 // render executes t fully before writing, so a template error still yields a

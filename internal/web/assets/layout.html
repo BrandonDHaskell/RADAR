@@ -1,0 +1,11 @@
+{{define "top"}}<header class="top">
+  <span class="brand">RADAR</span>
+  <nav aria-label="Sections">
+    <a href="/jobs"{{if eq .Section "jobs"}} aria-current="page"{{end}}>Jobs <span class="count">{{.NewJobs}} new</span></a>
+    <a href="/applications"{{if eq .Section "applications"}} aria-current="page"{{end}}>Applications{{if .DueApps}} <span class="count late">{{.DueApps}} due</span>{{end}}</a>
+  </nav>
+</header>{{end}}
+
+{{define "toast"}}{{with .}}<div class="toast" role="status"><span>{{.Text}}</span>{{if .UndoURL}}
+  <form method="post" action="{{.UndoURL}}">{{range $name, $value := .Fields}}<input type="hidden" name="{{$name}}" value="{{$value}}">{{end}}<button data-key="z">Undo<kbd>Z</kbd></button></form>{{end}}
+</div>{{end}}{{end}}

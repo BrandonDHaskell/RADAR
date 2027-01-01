@@ -2,7 +2,7 @@
 
 **R**ole **A**ggregation, **D**iscovery, **A**ssessment, and **R**anking
 
-A single-user job-search engine. RADAR pulls postings from public ATS job-board APIs, ranks them against your verified profile using semantic embeddings and an LLM fit verdict, and drives a weekly application routine through a CLI, a local web page for reviewing jobs, and a Markdown or HTML digest. Everything runs on your own computer; there is no hosted component.
+A single-user job-search engine. RADAR pulls postings from public ATS job-board APIs, ranks them against your verified profile using semantic embeddings and an LLM fit verdict, and drives a weekly application routine through a CLI, a local web UI for reviewing jobs and tracking applications, and a Markdown or HTML digest. Everything runs on your own computer; there is no hosted component.
 
 ## Why
 
@@ -27,7 +27,7 @@ RADAR is built in phases; each phase is independently useful. Current state:
 | 7 | Application tracking (`apply`, `applications`, `log`, `followups`, `close`, `contact`) | Done |
 | 8 | Background service (`serve`) | Not started (stub only) |
 | 9 | Discovery (`discover`, Built In SF, best-effort) | Not started (stub only) |
-| 10 | Local web UI (`web`) | Jobs screen done; applications and contacts planned |
+| 10 | Local web UI (`web`) | Jobs and applications screens done; contacts planned |
 
 Run `radar --help` for the full command list; commands not yet implemented say so when invoked.
 
@@ -108,17 +108,22 @@ A failed fetch never closes a board's postings, since the outage may be brief. P
 
 Secrets (`DATABASE_URL`, `VOYAGE_API_KEY`, `ANTHROPIC_API_KEY`) come from the environment only, never from `config.yaml`. `~/.config/radar/profile.json` and `~/.config/radar/config.yaml` are personal and are not part of this repo.
 
-## Reviewing jobs in the browser
+## Using RADAR in the browser
 
 ```bash
 ./radar web                                # then open http://127.0.0.1:8080; Ctrl+C stops it
 ```
 
-The page lists new jobs that have a verdict, best first, with the description beside the model's reasoning. Each button shows its keyboard shortcut.
+The **Jobs** screen lists new jobs that have a verdict, best first, with the description beside the model's reasoning. Each button shows its keyboard shortcut.
 
 - **Your call** (pursue, stretch or skip) is final. It replaces the model's verdict in the list, the filters and the digest, and `sync` stops requesting model verdicts for that job.
 - **Dismiss** hides a job from the list and the digest until the company edits the posting.
 - **Save** keeps a job to apply to later. **Mark applied** does the same as `radar apply`.
+
+The **Applications** screen lists saved and applied jobs by stage, with any follow-up that is due at the top.
+
+- Change the stage, the follow-up date, the date applied and your notes, or reopen a closed application by giving it another stage.
+- **Log a message** records what was said and sets the next follow-up, replacing the old one. Logging with `radar log` clears a follow-up that is due and keeps a later one, unless you set a new one.
 
 The server listens on 127.0.0.1 only and refuses requests made by other websites. It has no login, so anyone using your computer account can open it. `--port` changes the port.
 
@@ -129,11 +134,11 @@ radar company add|list|confirm|archive   manage the seed list of companies
 radar company update <id>                change a company's job board after it moves (--ats, --token)
 radar sync                               fetch, dedupe, then screen/embed/score/verdict the whole corpus
 radar digest                             render the ranked digest (--format md|html, --limit, --min-verdict, --out)
-radar web                                review jobs in your browser, on this computer only (--port)
+radar web                                review jobs and track applications in your browser, on this computer only (--port)
 radar excluded                           list recently excluded postings, for the weekly false-negative review (--limit)
 radar apply <posting_id>                 mark a posting applied, or update only the flags passed (--resume-variant, --cover-letter, --follow-up DATE|none, --reopen)
 radar applications                       list open applications with their ids (--all includes closed)
-radar log <application_id>               log a correspondence entry (--direction, --channel, --summary, --contact, --follow-up[-date])
+radar log <application_id>               log a correspondence entry and clear any follow-up that is due (--direction, --channel, --summary, --contact, --follow-up[-date])
 radar followups                          list applications due for follow-up today (--stale N also surfaces no-activity applications)
 radar close <application_id>             close out an application (--status closed_offer|closed_rejected|withdrawn)
 radar contact add|list                   manage contacts (--company, --name, --type, --email)

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{with .App}}{{.PostingTitle}}, {{.CompanyName}}{{else}}Applications{{end}} - RADAR</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+{{template "top" .Nav}}
+<main>
+<section class="list" id="list" aria-label="Applications">
+  {{range .Groups}}
+  <h2 class="group{{if .Due}} late{{end}}">{{.Title}}</h2>
+  {{range .Rows}}
+  <a class="row" href="{{.URL}}"{{if .Selected}} aria-current="true"{{end}}>
+    <b>{{.PostingTitle}}</b>
+    <span class="sub"><span>{{.CompanyName}}</span><span{{if .Due}} class="tag late-tag"{{end}}>{{.Label}}</span></span>
+  </a>
+  {{end}}
+  {{else}}
+  <p class="empty">No applications yet. Save a job or mark one applied on the Jobs screen and it appears here.</p>
+  {{end}}
+</section>
+
+<section class="detail" id="detail" tabindex="-1" aria-label="Application details">
+{{with .App}}
+  <h1>{{.PostingTitle}}</h1>
+  <p class="facts"><span>{{.CompanyName}}</span><span>{{if .AppliedOn}}Applied {{.AppliedOn}}{{else}}Not applied yet{{end}}</span>{{if .Resume}}<span>Resume: {{.Resume}}</span>{{end}}{{if .UsedCoverLetter}}<span>Sent a cover letter</span>{{end}}</p>
+
+  <div class="actions">
+    <details class="apply" id="form">
+      <summary class="btn main" data-key="l">Log a message<kbd>L</kbd></summary>
+      <form class="panel" method="post" action="{{.ActionURL}}/log">
+        <div class="fields">
+          <label>Direction<select name="direction">{{range $.Directions}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+          <label>Channel<select name="channel">{{range $.Channels}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+          <label>Contact<select name="contact"><option value="">Nobody in particular</option>{{range .Contacts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+          <label>Date<input type="date" name="occurred" value="{{.Today}}" max="{{.Today}}" required></label>
+          <label>Next follow-up<input type="date" name="follow_up" value="{{.FollowUpDefault}}"></label>
+          <label class="wide">What was said<textarea name="summary" maxlength="5000" required></textarea></label>
+        </div>
+        <button class="btn main">Log message</button>
+      </form>
+    </details>
+    {{if .Due}}<form method="post" action="{{.ActionURL}}/done"><button class="btn" data-key="f">Mark follow-up done<kbd>F</kbd></button></form>{{end}}
+    <a class="btn" href="{{.JobURL}}">Job description</a>
+    {{if .ApplyURL}}<a class="btn" href="{{.ApplyURL}}" target="_blank" rel="noopener noreferrer" data-key="o">Open job page<kbd>O</kbd></a>{{end}}
+  </div>
+
+  <div class="fields track">
+    <form method="post" action="{{.ActionURL}}/stage" data-autosubmit>
+      <label>Stage<select name="status" autocomplete="off">{{$status := .Status}}{{range $.Stages}}<option value="{{.Value}}"{{if eq .Value $status}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <noscript><button class="btn">Set</button></noscript>
+    </form>
+    <form method="post" action="{{.ActionURL}}/follow-up">
+      <label for="follow-up">Next follow-up</label>
+      <span class="set"><input type="date" id="follow-up" name="follow_up" value="{{.FollowUp}}" autocomplete="off"><button class="btn">Set</button></span>
+    </form>
+    {{if .AppliedOn}}<form method="post" action="{{.ActionURL}}/applied">
+      <label for="applied">Date applied</label>
+      <span class="set"><input type="date" id="applied" name="applied" value="{{.Applied}}" max="{{.Today}}" autocomplete="off" required><button class="btn">Set</button></span>
+    </form>{{end}}
+    <form class="wide" method="post" action="{{.ActionURL}}/notes">
+      <label>Notes<textarea name="notes" maxlength="5000" data-autosave="Your notes" autocomplete="off">{{.Notes}}</textarea></label>
+      <noscript><button class="btn">Save notes</button></noscript>
+      <p class="hint" id="autosave-status" role="status"></p>
+    </form>
+  </div>
+
+  <div class="sec">
+    <h2>Messages</h2>
+    {{range .Log}}<div class="msg"><small>{{.Meta}}</small><div class="text">{{.Summary}}</div></div>
+    {{else}}<p class="hint">Nothing logged yet.</p>{{end}}
+  </div>
+
+  <div class="sec">
+    <h2>People at {{.CompanyName}}</h2>
+    {{range .Contacts}}<p>{{.Name}}{{if .Title}}, {{.Title}}{{end}}{{if .Email}} <a href="mailto:{{.Email}}">{{.Email}}</a>{{end}}{{if .LinkedInURL}} <a href="{{.LinkedInURL}}" target="_blank" rel="noopener noreferrer">LinkedIn</a>{{end}}</p>
+    {{else}}<p class="hint">No contacts at this company yet. Add one with: radar contact add</p>{{end}}
+  </div>
+{{else}}
+  <p class="empty">{{if .Groups}}Choose an application from the list.{{end}}</p>
+{{end}}
+  <p class="keys">{{if .PrevURL}}<a href="{{.PrevURL}}" data-key="k">Previous<kbd>K</kbd></a>{{end}}{{if .NextURL}}<a href="{{.NextURL}}" data-key="j">Next<kbd>J</kbd></a>{{end}}</p>
+</section>
+</main>
+{{template "toast" .Notice}}
+</body>
+</html>

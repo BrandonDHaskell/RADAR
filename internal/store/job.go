@@ -66,6 +66,7 @@ type Job struct {
 	RoleTag          string
 	OperatorVerdict  string
 	OperatorReason   string
+	ApplicationID    *int64 // nil if there is no application
 	AppliedAt        *time.Time
 	NextFollowUpDate *time.Time
 }
@@ -159,15 +160,15 @@ func GetJob(ctx context.Context, pool *pgxpool.Pool, profileHash string, posting
 		       coalesce(fs.llm_verdict, ''), fs.llm_verdict IS NOT NULL AND NOT `+jobVerdictFresh+`,
 		       CASE WHEN fs.llm_verdict IS NULL THEN '' ELSE coalesce(fs.llm_reasoning, '') END,
 		       coalesce(fs.matched_role_tag, ''), coalesce(r.verdict, ''), coalesce(r.reason, ''),
-		       a.applied_at, a.next_follow_up_date`+jobTables+`
+		       a.id, a.applied_at, `+followUpDateSQL("$3")+jobTables+`
 		WHERE p.id = $2
-	`, profileHash, postingID).Scan(
+	`, profileHash, postingID, today()).Scan(
 		&j.ID, &j.Title, &j.CompanyName, &j.Verdict, &j.OperatorCall, &j.IsOpen, &j.Edited, &j.State,
 		&j.Location, &j.IsRemote, &j.SalaryMin, &j.SalaryMax, &j.SalaryCurrency,
 		&j.Description, &j.ApplyURL, &j.FirstSeenAt,
 		&j.ModelVerdict, &j.ModelStale, &j.ModelReasoning,
 		&j.RoleTag, &j.OperatorVerdict, &j.OperatorReason,
-		&j.AppliedAt, &j.NextFollowUpDate,
+		&j.ApplicationID, &j.AppliedAt, &j.NextFollowUpDate,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPostingNotFound

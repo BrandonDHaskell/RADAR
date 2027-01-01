@@ -145,17 +145,13 @@ var notices = map[string]notice{
 type jobsPage struct {
 	View                   view
 	States, Verdicts, Role []option
-	NewCount               int
+	Nav                    nav
 	Rows                   []jobRow
 	RowLimit               int // 0 unless the list was cut short
 	Filtered               bool
 	Job                    *jobDetail
 	PrevURL, NextURL       string
 	Notice                 *noticeView
-}
-
-type noticeView struct {
-	Text, Title, UndoURL, Return string
 }
 
 type jobRow struct {
@@ -175,6 +171,7 @@ type jobDetail struct {
 	Roles                               []option
 	Today, FollowUpDefault              string
 	ActionURL, ReturnHere, ReturnToNext string
+	ApplicationURL                      string
 }
 
 type callButton struct {
@@ -185,9 +182,9 @@ type callButton struct {
 
 func (s *server) showJobs(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	hash, err := s.profileHash()
+	hash, err := s.loadProfileHash()
 	if err != nil {
-		return userError{http.StatusInternalServerError, fmt.Sprintf("Your profile could not be read: %v", err)}
+		return err
 	}
 
 	v := parseView(r.URL.Query())
@@ -198,13 +195,13 @@ func (s *server) showJobs(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	newCount, err := store.CountNewJobs(ctx, s.pool, hash)
+	top, err := s.nav(ctx, "jobs", hash)
 	if err != nil {
 		return err
 	}
 
 	page := jobsPage{
-		States: stateOptions, Verdicts: verdictOptions, Role: roleOptions(), NewCount: newCount,
+		States: stateOptions, Verdicts: verdictOptions, Role: roleOptions(), Nav: top,
 		Filtered: v.Role != "" || v.Search != "" || v.Verdict != parseView(url.Values{"state": {v.State}}).Verdict,
 	}
 	if len(jobs) > maxJobRows {
@@ -265,7 +262,7 @@ func (s *server) showJobs(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 			if job != nil {
-				page.Notice = &noticeView{Text: done.text, Title: job.Title, Return: v.at(id).query().Encode()}
+				page.Notice = &noticeView{Text: done.text + ": " + job.Title, Fields: map[string]string{"return": v.at(id).query().Encode()}}
 				if done.undo != "" {
 					page.Notice.UndoURL = actionURL(id, done.undo)
 				}
@@ -293,6 +290,9 @@ func (s *server) detail(j *store.Job, here, after view) *jobDetail {
 	}
 	if j.IsRemote && !strings.Contains(strings.ToLower(j.Location), "remote") {
 		d.Location = strings.TrimSpace(j.Location + " (remote)")
+	}
+	if j.ApplicationID != nil {
+		d.ApplicationURL = applicationURL(*j.ApplicationID)
 	}
 	if j.AppliedAt != nil {
 		d.AppliedOn = j.AppliedAt.Local().Format("January 2, 2006")
@@ -394,25 +394,14 @@ func (s *server) changeJob(w http.ResponseWriter, r *http.Request) error {
 func (s *server) apply(r *http.Request, id int64) error {
 	in := store.ApplyInput{PostingID: id}
 
-	applied, err := time.ParseInLocation(dateLayout, r.PostForm.Get("applied"), time.Local)
+	applied, err := s.parsePastDate(r.PostForm.Get("applied"), "the date you applied")
 	if err != nil {
-		return userError{http.StatusBadRequest, "Enter the date you applied."}
-	}
-	now := s.now()
-	if applied.After(now) {
-		return userError{http.StatusBadRequest, "The date you applied can't be in the future."}
-	}
-	if applied.Format(dateLayout) == now.Format(dateLayout) {
-		applied = now
+		return err
 	}
 	in.AppliedAt = &applied
 
-	if f := r.PostForm.Get("follow_up"); f != "" {
-		followUp, err := time.Parse(dateLayout, f)
-		if err != nil {
-			return userError{http.StatusBadRequest, "The follow-up date isn't a valid date."}
-		}
-		in.FollowUpDate = &followUp
+	if in.FollowUpDate, err = parseFollowUp(r.PostForm.Get("follow_up")); err != nil {
+		return err
 	}
 	if resume := r.PostForm.Get("resume"); slices.Contains(match.ValidRoleTags, resume) {
 		in.ResumeVariant = &resume
