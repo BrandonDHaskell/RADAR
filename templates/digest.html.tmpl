@@ -31,7 +31,7 @@
 <div class="entry">
   <h2>{{.Title}} at {{.Company}}</h2>
   <div class="meta">
-    {{if .Verdict}}<span class="verdict verdict-{{.Verdict}}">{{.Verdict}}</span>{{if .MatchedRoleTag}} &middot; {{.MatchedRoleTag}}{{end}}{{end}}
+    {{if .Verdict}}<span class="verdict verdict-{{.Verdict}}">{{.Verdict}}</span>{{if .OperatorCall}} your call{{end}}{{if .MatchedRoleTag}} &middot; {{.MatchedRoleTag}}{{end}}{{end}}
     {{if .Location}}{{if .Verdict}} &middot;{{end}} {{.Location}}{{end}}
     {{if .SalaryRange}} &middot; {{.SalaryRange}}{{end}}
     {{if .SemanticScore}} &middot; semantic {{.SemanticScore}}{{end}}

@@ -12,6 +12,12 @@ import (
 // or withdrawn application never needs a follow-up.
 const openApplicationStatusFilter = "status NOT IN ('closed_offer', 'closed_rejected', 'withdrawn')"
 
+// dismissedSavedFilter is true for an application that was only saved and
+// whose posting the operator has since dismissed. It expects applications
+// aliased as a and postings as p.
+const dismissedSavedFilter = `(a.status = 'identified' AND EXISTS (
+	SELECT 1 FROM posting_reviews r WHERE r.posting_id = p.id AND ` + dismissedFilter + `))`
+
 // FollowUp is one reason an application needs attention: an explicit
 // follow-up date come due (on the application or on a correspondence entry)
 // or, with staleDays set, no recorded activity in that many days. A single
@@ -45,7 +51,7 @@ func ListFollowUps(ctx context.Context, pool *pgxpool.Pool, staleDays int) ([]Fo
 		FROM applications a
 		JOIN postings p ON p.id = a.posting_id
 		JOIN companies c ON c.id = p.company_id
-		WHERE a.`+openApplicationStatusFilter+`
+		WHERE a.`+openApplicationStatusFilter+` AND NOT `+dismissedSavedFilter+`
 		  AND a.next_follow_up_date IS NOT NULL AND a.next_follow_up_date <= CURRENT_DATE
 
 		UNION ALL
@@ -58,7 +64,7 @@ func ListFollowUps(ctx context.Context, pool *pgxpool.Pool, staleDays int) ([]Fo
 		JOIN applications a ON a.id = co.application_id
 		JOIN postings p ON p.id = a.posting_id
 		JOIN companies c ON c.id = p.company_id
-		WHERE a.`+openApplicationStatusFilter+`
+		WHERE a.`+openApplicationStatusFilter+` AND NOT `+dismissedSavedFilter+`
 		  AND co.follow_up_needed
 		  AND (co.follow_up_date IS NULL OR co.follow_up_date <= CURRENT_DATE)
 
@@ -70,7 +76,7 @@ func ListFollowUps(ctx context.Context, pool *pgxpool.Pool, staleDays int) ([]Fo
 		JOIN postings p ON p.id = a.posting_id
 		JOIN companies c ON c.id = p.company_id
 		LEFT JOIN last_activity la ON la.application_id = a.id
-		WHERE $1::int > 0 AND a.`+openApplicationStatusFilter+`
+		WHERE $1::int > 0 AND a.`+openApplicationStatusFilter+` AND NOT `+dismissedSavedFilter+`
 		  AND greatest(a.updated_at, coalesce(la.last_occurred_at, a.updated_at)) < now() - make_interval(days => $1::int)
 
 		ORDER BY 1

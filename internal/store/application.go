@@ -44,6 +44,7 @@ type ApplyInput struct {
 	PostingID       int64
 	ResumeVariant   *string
 	UsedCoverLetter *bool
+	AppliedAt       *time.Time // defaults to now; ignored once an applied date is stored
 	FollowUpDate    *time.Time
 	ClearFollowUp   bool // removes the stored follow-up date; overrides FollowUpDate
 	Reopen          bool // allows updating a closed application, returning it to applied
@@ -58,11 +59,11 @@ func ApplyToPosting(ctx context.Context, pool *pgxpool.Pool, in ApplyInput) (*Ap
 	a := &Application{}
 	err := pool.QueryRow(ctx, `
 		INSERT INTO applications (posting_id, status, applied_at, resume_variant, used_cover_letter, next_follow_up_date)
-		VALUES ($1, 'applied', now(), NULLIF($2::text, ''), coalesce($3::boolean, false),
+		VALUES ($1, 'applied', coalesce($7::timestamptz, now()), NULLIF($2::text, ''), coalesce($3::boolean, false),
 		        CASE WHEN $5::boolean THEN NULL ELSE $4::date END)
 		ON CONFLICT (posting_id) DO UPDATE SET
 			status              = CASE WHEN applications.status = 'interviewing' THEN applications.status ELSE 'applied' END,
-			applied_at          = coalesce(applications.applied_at, now()),
+			applied_at          = coalesce(applications.applied_at, $7::timestamptz, now()),
 			resume_variant      = CASE WHEN $2::text IS NULL THEN applications.resume_variant ELSE NULLIF($2::text, '') END,
 			used_cover_letter   = coalesce($3::boolean, applications.used_cover_letter),
 			next_follow_up_date = CASE WHEN $5::boolean THEN NULL
@@ -71,7 +72,7 @@ func ApplyToPosting(ctx context.Context, pool *pgxpool.Pool, in ApplyInput) (*Ap
 		WHERE $6::boolean OR applications.`+openApplicationStatusFilter+`
 		RETURNING id, posting_id, status, applied_at, coalesce(resume_variant, ''), used_cover_letter,
 		          next_follow_up_date, coalesce(notes, ''), created_at, updated_at
-	`, in.PostingID, in.ResumeVariant, in.UsedCoverLetter, in.FollowUpDate, in.ClearFollowUp, in.Reopen).Scan(
+	`, in.PostingID, in.ResumeVariant, in.UsedCoverLetter, in.FollowUpDate, in.ClearFollowUp, in.Reopen, in.AppliedAt).Scan(
 		&a.ID, &a.PostingID, &a.Status, &a.AppliedAt, &a.ResumeVariant, &a.UsedCoverLetter,
 		&a.NextFollowUpDate, &a.Notes, &a.CreatedAt, &a.UpdatedAt,
 	)
@@ -126,14 +127,15 @@ type ApplicationSummary struct {
 }
 
 // ListApplications returns applications, newest first. Closed and withdrawn
-// ones are left out unless includeClosed is set.
+// ones, and saved ones whose posting was dismissed, are left out unless
+// includeClosed is set.
 func ListApplications(ctx context.Context, pool *pgxpool.Pool, includeClosed bool) ([]ApplicationSummary, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT a.id, a.posting_id, c.name, p.title, a.status, a.applied_at, a.next_follow_up_date
 		FROM applications a
 		JOIN postings p ON p.id = a.posting_id
 		JOIN companies c ON c.id = p.company_id
-		WHERE $1::boolean OR a.`+openApplicationStatusFilter+`
+		WHERE $1::boolean OR (a.`+openApplicationStatusFilter+` AND NOT `+dismissedSavedFilter+`)
 		ORDER BY a.applied_at DESC NULLS LAST, a.id DESC
 	`, includeClosed)
 	if err != nil {
