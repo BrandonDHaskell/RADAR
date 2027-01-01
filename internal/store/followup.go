@@ -52,7 +52,7 @@ func ListFollowUps(ctx context.Context, pool *pgxpool.Pool, staleDays int) ([]Fo
 		JOIN postings p ON p.id = a.posting_id
 		JOIN companies c ON c.id = p.company_id
 		WHERE a.`+openApplicationStatusFilter+` AND NOT `+dismissedSavedFilter+`
-		  AND a.next_follow_up_date IS NOT NULL AND a.next_follow_up_date <= CURRENT_DATE
+		  AND a.next_follow_up_date IS NOT NULL AND a.next_follow_up_date <= $2::date
 
 		UNION ALL
 
@@ -66,7 +66,7 @@ func ListFollowUps(ctx context.Context, pool *pgxpool.Pool, staleDays int) ([]Fo
 		JOIN companies c ON c.id = p.company_id
 		WHERE a.`+openApplicationStatusFilter+` AND NOT `+dismissedSavedFilter+`
 		  AND co.follow_up_needed
-		  AND (co.follow_up_date IS NULL OR co.follow_up_date <= CURRENT_DATE)
+		  AND (co.follow_up_date IS NULL OR co.follow_up_date <= $2::date)
 
 		UNION ALL
 
@@ -80,7 +80,7 @@ func ListFollowUps(ctx context.Context, pool *pgxpool.Pool, staleDays int) ([]Fo
 		  AND greatest(a.updated_at, coalesce(la.last_occurred_at, a.updated_at)) < now() - make_interval(days => $1::int)
 
 		ORDER BY 1
-	`, staleDays)
+	`, staleDays, today())
 	if err != nil {
 		return nil, fmt.Errorf("listing follow-ups: %w", err)
 	}

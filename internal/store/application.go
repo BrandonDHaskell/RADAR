@@ -131,13 +131,13 @@ type ApplicationSummary struct {
 // includeClosed is set.
 func ListApplications(ctx context.Context, pool *pgxpool.Pool, includeClosed bool) ([]ApplicationSummary, error) {
 	rows, err := pool.Query(ctx, `
-		SELECT a.id, a.posting_id, c.name, p.title, a.status, a.applied_at, a.next_follow_up_date
+		SELECT a.id, a.posting_id, c.name, p.title, a.status, a.applied_at, `+followUpDateSQL("$2")+`
 		FROM applications a
 		JOIN postings p ON p.id = a.posting_id
 		JOIN companies c ON c.id = p.company_id
 		WHERE $1::boolean OR (a.`+openApplicationStatusFilter+` AND NOT `+dismissedSavedFilter+`)
 		ORDER BY a.applied_at DESC NULLS LAST, a.id DESC
-	`, includeClosed)
+	`, includeClosed, today())
 	if err != nil {
 		return nil, fmt.Errorf("listing applications: %w", err)
 	}
