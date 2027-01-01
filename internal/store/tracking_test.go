@@ -157,8 +157,9 @@ func TestGetApplicationMessagesAndContacts(t *testing.T) {
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	id := f.saved("a")
-	contact, err := store.CreateContact(ctx, f.pool, store.NewContact{CompanyID: f.companyID, Name: "Pat Example"})
+	contact, err := store.CreateContact(ctx, f.pool, store.ContactInput{CompanyIDs: []int64{f.companyID}, Name: "Pat Example"})
 	f.must(err)
+	t.Cleanup(func() { store.DeleteContact(context.Background(), f.pool, contact.ID) })
 	for _, m := range []store.NewCorrespondence{
 		{Summary: "newer", OccurredAt: dateIn(-1), ContactID: &contact.ID},
 		{Summary: "older", OccurredAt: dateIn(-9)},

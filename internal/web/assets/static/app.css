@@ -69,6 +69,13 @@ summary::-webkit-details-marker { display: none; }
 .fields label { display: grid; gap: .2rem; align-content: start; color: var(--soft); font-size: .9rem; }
 .fields label > * { color: var(--ink); font-size: .95rem; }
 .wide { grid-column: 1 / -1; }
+.contact { margin-top: 1.25rem; max-width: 46rem; }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; color: var(--soft); font-size: .9rem; }
+.fields .check { display: flex; align-items: center; gap: .5rem; padding: .2rem 0; color: var(--ink); font-size: .95rem; }
+.check input { width: auto; }
+#add-company { max-width: 22rem; }
+.btn.danger { background: var(--late); border-color: var(--late); color: var(--surface); }
 kbd { margin-left: .4rem; padding: 0 .3rem; border: 1px solid currentColor; border-radius: 3px; font: inherit; font-size: .8rem; font-weight: 400; opacity: .75; }
 
 .calls { display: grid; grid-template-columns: 1fr 1fr; max-width: 62rem; border: 2px solid var(--line); border-radius: 10px; overflow: hidden; }
@@ -82,7 +89,7 @@ kbd { margin-left: .4rem; padding: 0 .3rem; border: 1px solid currentColor; bord
 .track form { display: grid; gap: .2rem; align-content: start; }
 .set { display: flex; gap: .4rem; }
 .description, .sec { margin-top: 1.75rem; max-width: 44rem; }
-.sec a, .banner a { color: var(--act); }
+.sec a:not(.btn), .banner a, .facts a { color: var(--act); }
 .sec p + p, .msg + .msg { margin-top: .8rem; }
 .msg small { display: block; color: var(--soft); font-size: .9rem; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -18,8 +18,28 @@ list.scrollTop = Number(sessionStorage.getItem(scrollKey)) || 0;
 list.querySelector(".row[aria-current]")?.scrollIntoView({ block: "nearest" });
 addEventListener("pagehide", () => sessionStorage.setItem(scrollKey, list.scrollTop));
 
-// Focus the details so that the arrow and page keys scroll them.
-detail.focus({ preventScroll: true });
+// Focus the details so that the arrow and page keys scroll them, unless the
+// page opens on a form to fill in.
+if (!document.querySelector("[autofocus]")) detail.focus({ preventScroll: true });
+
+// Choosing a company adds it to the contact's list, leaving the menu free to
+// add another.
+const addCompany = document.getElementById("add-company");
+addCompany?.addEventListener("change", () => {
+  const option = addCompany.selectedOptions[0];
+  if (!option.value) return;
+  const label = document.createElement("label");
+  const check = document.createElement("input");
+  label.className = "check";
+  check.type = "checkbox";
+  check.name = "company";
+  check.value = option.value;
+  check.checked = true;
+  label.append(check, option.textContent);
+  addCompany.before(label);
+  option.remove();
+  addCompany.value = "";
+});
 
 // The box is saved when the cursor leaves it, or along with whichever button
 // is pressed next.

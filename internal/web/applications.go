@@ -195,20 +195,26 @@ func (s *server) applicationView(a *store.ApplicationDetail) *applicationView {
 	v.JobURL = view{State: string(state), ID: a.PostingID}.url()
 
 	for _, m := range a.Messages {
-		meta := m.OccurredAt.Local().Format(longDate) + ", " + strings.ToLower(label(directionOptions, m.Direction))
-		switch m.Channel {
-		case "", "other":
-		case "linkedin":
-			meta += " by LinkedIn"
-		default:
-			meta += " by " + m.Channel
-		}
+		meta := messageMeta(m)
 		if m.ContactName != "" {
 			meta += ", " + m.ContactName
 		}
 		v.Log = append(v.Log, messageView{Meta: meta, Summary: m.Summary})
 	}
 	return v
+}
+
+// messageMeta says when and how a message was exchanged.
+func messageMeta(m store.Message) string {
+	meta := m.OccurredAt.Local().Format(longDate) + ", " + strings.ToLower(label(directionOptions, m.Direction))
+	switch m.Channel {
+	case "", "other":
+		return meta
+	case "linkedin":
+		return meta + " by LinkedIn"
+	default:
+		return meta + " by " + m.Channel
+	}
 }
 
 // applicationNotice confirms the action named in the query. What undo needs
@@ -238,6 +244,8 @@ func applicationNotice(a *store.ApplicationDetail, q url.Values) *noticeView {
 	case "log":
 		return &noticeView{Text: "Message logged", UndoURL: action("unlog"),
 			Fields: map[string]string{"message": q.Get("message"), "follow_up": was("follow_up")}}
+	case "contact":
+		return &noticeView{Text: "Contact added"}
 	case "undo":
 		return &noticeView{Text: "Undone"}
 	}
@@ -366,7 +374,7 @@ func (s *server) parseMessage(form url.Values, a *store.ApplicationDetail) (stor
 	}
 	if c := form.Get("contact"); c != "" {
 		contactID, err := strconv.ParseInt(c, 10, 64)
-		if err != nil || !slices.ContainsFunc(a.Contacts, func(c store.Contact) bool { return c.ID == contactID }) {
+		if err != nil {
 			return in, userError{http.StatusBadRequest, "Choose a contact from the list."}
 		}
 		in.ContactID = &contactID

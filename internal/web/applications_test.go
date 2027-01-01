@@ -89,10 +89,11 @@ func (s *site) change(id int64, action string, form url.Values) string {
 func TestApplicationFlow(t *testing.T) {
 	s := newSite(t)
 	id := s.addApplication("Tracked <job>")
-	contact, err := store.CreateContact(context.Background(), s.pool, store.NewContact{CompanyID: s.company.ID, Name: "Pat Example"})
+	contact, err := store.CreateContact(context.Background(), s.pool, store.ContactInput{CompanyIDs: []int64{s.company.ID}, Name: "Pat Example"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { s.pool.Exec(context.Background(), "DELETE FROM contacts WHERE id = $1", contact.ID) })
 	wantContains(t, s.page(applicationURL(id)), "Tracked &lt;job&gt;", "Not applied yet", "Pat Example", "Nothing logged yet.")
 
 	body := s.change(id, "stage", url.Values{"status": {"interviewing"}, "notes": {" Panel Friday "}})
@@ -166,7 +167,8 @@ func TestChangeApplicationRejectsBadInput(t *testing.T) {
 		{"unknown channel", "log", id, message("channel", "fax"), http.StatusBadRequest},
 		{"empty message", "log", id, message("summary", " "), http.StatusBadRequest},
 		{"future message", "log", id, message("occurred", tomorrow), http.StatusBadRequest},
-		{"contact from elsewhere", "log", id, message("contact", "-1"), http.StatusBadRequest},
+		{"malformed contact", "log", id, message("contact", "x"), http.StatusBadRequest},
+		{"unknown contact", "log", id, message("contact", "-1"), http.StatusNotFound},
 		{"no message to undo", "unlog", id, url.Values{"message": {"-1"}}, http.StatusConflict},
 	}
 	for _, tt := range tests {
