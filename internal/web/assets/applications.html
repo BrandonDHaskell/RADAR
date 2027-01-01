@@ -36,7 +36,7 @@
         <div class="fields">
           <label>Direction<select name="direction">{{range $.Directions}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
           <label>Channel<select name="channel">{{range $.Channels}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
-          <label>Contact<select name="contact"><option value="">Nobody in particular</option>{{range .Contacts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+          <label>Contact<select name="contact"><option value="">Nobody in particular</option>{{with .Contacts}}<optgroup label="At this company">{{range .}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</optgroup>{{end}}{{with .OtherContacts}}<optgroup label="Everyone else">{{range .}}<option value="{{.ID}}">{{.Name}}{{with .CompanyNames}} ({{.}}){{end}}</option>{{end}}</optgroup>{{end}}</select></label>
           <label>Date<input type="date" name="occurred" value="{{.Today}}" max="{{.Today}}" required></label>
           <label>Next follow-up<input type="date" name="follow_up" value="{{.FollowUpDefault}}"></label>
           <label class="wide">What was said<textarea name="summary" maxlength="5000" required></textarea></label>
@@ -77,8 +77,9 @@
 
   <div class="sec">
     <h2>People at {{.CompanyName}}</h2>
-    {{range .Contacts}}<p>{{.Name}}{{if .Title}}, {{.Title}}{{end}}{{if .Email}} <a href="mailto:{{.Email}}">{{.Email}}</a>{{end}}{{if .LinkedInURL}} <a href="{{.LinkedInURL}}" target="_blank" rel="noopener noreferrer">LinkedIn</a>{{end}}</p>
-    {{else}}<p class="hint">No contacts at this company yet. Add one with: radar contact add</p>{{end}}
+    {{range .Contacts}}<p><a href="/contacts?id={{.ID}}">{{.Name}}</a>{{if .Title}}, {{.Title}}{{end}}{{if .Email}} <a href="mailto:{{.Email}}">{{.Email}}</a>{{end}}{{if .LinkedInURL}} <a href="{{.LinkedInURL}}" target="_blank" rel="noopener noreferrer">LinkedIn</a>{{end}}</p>
+    {{else}}<p class="hint">No contacts at this company yet.</p>{{end}}
+    <p><a class="btn" href="/contacts?new=1&amp;application={{.ID}}">Add contact</a></p>
   </div>
 {{else}}
   <p class="empty">{{if .Groups}}Choose an application from the list.{{end}}</p>

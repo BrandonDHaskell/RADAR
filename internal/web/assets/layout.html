@@ -3,6 +3,7 @@
   <nav aria-label="Sections">
     <a href="/jobs"{{if eq .Section "jobs"}} aria-current="page"{{end}}>Jobs <span class="count">{{.NewJobs}} new</span></a>
     <a href="/applications"{{if eq .Section "applications"}} aria-current="page"{{end}}>Applications{{if .DueApps}} <span class="count late">{{.DueApps}} due</span>{{end}}</a>
+    <a href="/contacts"{{if eq .Section "contacts"}} aria-current="page"{{end}}>Contacts</a>
   </nav>
 </header>{{end}}
 

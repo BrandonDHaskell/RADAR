@@ -33,6 +33,7 @@ var assets embed.FS
 var (
 	jobsTemplate         = pageTemplate("jobs.html")
 	applicationsTemplate = pageTemplate("applications.html")
+	contactsTemplate     = pageTemplate("contacts.html")
 )
 
 // pageTemplate parses one page along with the parts every page shares.
@@ -61,6 +62,9 @@ func NewHandler(pool *pgxpool.Pool, profileHash func() (string, error)) http.Han
 	mux.HandleFunc("POST /jobs/{id}/{action}", handle(s.changeJob))
 	mux.HandleFunc("GET /applications", handle(s.showApplications))
 	mux.HandleFunc("POST /applications/{id}/{action}", handle(s.changeApplication))
+	mux.HandleFunc("GET /contacts", handle(s.showContacts))
+	mux.HandleFunc("POST /contacts", handle(s.addContact))
+	mux.HandleFunc("POST /contacts/{id}/{action}", handle(s.changeContact))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 
 	static, err := fs.Sub(assets, "assets/static")
@@ -143,6 +147,8 @@ func handle(h func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 			http.Error(w, "That job no longer exists.", http.StatusNotFound)
 		case errors.Is(err, store.ErrApplicationNotFound):
 			http.Error(w, "That application no longer exists.", http.StatusNotFound)
+		case errors.Is(err, store.ErrCompanyNotFound):
+			http.Error(w, "One of those companies no longer exists.", http.StatusNotFound)
 		case errors.Is(err, store.ErrContactNotFound):
 			http.Error(w, "That contact no longer exists.", http.StatusNotFound)
 		case errors.Is(err, store.ErrApplicationInUse):

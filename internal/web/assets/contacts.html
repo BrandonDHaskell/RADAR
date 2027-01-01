@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{with .Contact}}{{if .ID}}{{.Name}}{{else}}New contact{{end}}{{else}}Contacts{{end}} - RADAR</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+{{template "top" .Nav}}
+<main>
+<section class="list" id="list" aria-label="Contacts">
+  <form class="tools" action="/contacts">
+    <input type="search" name="q" value="{{.Search}}" placeholder="Search name or company" aria-label="Search name or company">
+    <a class="btn" href="{{.AddURL}}" data-key="n">Add contact<kbd>N</kbd></a>
+  </form>
+  {{range .Rows}}
+  <a class="row" href="{{.URL}}"{{if .Selected}} aria-current="true"{{end}}>
+    <b>{{.Name}}</b>
+    <span class="sub"><span>{{or .Companies "No company"}}</span><span>{{.Type}}</span></span>
+  </a>
+  {{else}}
+  <p class="empty">{{if .Search}}No contacts match this search.{{else}}No contacts yet. Add the recruiters and hiring managers you talk to, and you can attach them to messages.{{end}}</p>
+  {{end}}
+</section>
+
+<section class="detail" id="detail" tabindex="-1" aria-label="Contact details">
+{{with .Contact}}
+  <h1>{{if .ID}}{{.Name}}{{else}}New contact{{end}}</h1>
+  {{if .ID}}<p class="facts">{{if .Title}}<span>{{.Title}}</span>{{end}}{{if .Email}}<a href="mailto:{{.Email}}">{{.Email}}</a>{{end}}{{if .LinkedInURL}}<a href="{{.LinkedInURL}}" target="_blank" rel="noopener noreferrer">LinkedIn</a>{{end}}</p>{{end}}
+
+  <form class="contact" method="post" action="{{.ActionURL}}{{if .ID}}/save{{end}}" autocomplete="off">
+    {{if .ApplicationID}}<input type="hidden" name="application" value="{{.ApplicationID}}">{{end}}
+    <div class="fields">
+      <label>Name<input name="name" value="{{.Name}}" maxlength="200" required{{if not .ID}} autofocus{{end}}></label>
+      <label>Job title<input name="title" value="{{.Title}}" maxlength="200"></label>
+      <label>Relationship<select name="type">{{$type := .Type}}{{range $.Types}}<option value="{{.Value}}"{{if eq .Value $type}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label>Email<input type="email" name="email" value="{{.Email}}" maxlength="200"></label>
+      <label>LinkedIn<input name="linkedin" value="{{.LinkedInURL}}" maxlength="500" inputmode="url"></label>
+      <fieldset class="wide" id="companies">
+        <legend>Companies</legend>
+        {{range .Companies}}<label class="check"><input type="checkbox" name="company" value="{{.ID}}" checked>{{.Name}}</label>{{end}}
+        <select name="company" id="add-company" aria-label="Add a company"><option value="">Add a company</option>{{range .OtherCompanies}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+      </fieldset>
+      <label class="wide">Notes<textarea name="notes" maxlength="5000">{{.Notes}}</textarea></label>
+    </div>
+    <button class="btn main">{{if .ID}}Save changes{{else}}Add contact{{end}}</button>
+  </form>
+
+  {{if .ID}}
+  <div class="sec">
+    <h2>Applications at their companies</h2>
+    {{range .Applications}}<p><a href="{{.URL}}">{{.PostingTitle}}</a>, {{.CompanyName}}, {{.Label}}</p>
+    {{else}}<p class="hint">None yet.</p>{{end}}
+  </div>
+
+  <div class="sec">
+    <h2>Messages with {{.Name}}</h2>
+    {{range .Log}}<div class="msg"><small>{{.Meta}}, about <a href="{{.URL}}">{{.PostingTitle}}</a></small><div class="text">{{.Summary}}</div></div>
+    {{else}}<p class="hint">Nothing logged yet. Log messages from the application they are about.</p>{{end}}
+  </div>
+
+  <details class="sec" id="form">
+    <summary class="btn">Delete contact</summary>
+    <form class="panel" method="post" action="{{.ActionURL}}/delete">
+      <p>Delete {{.Name}}? This can't be undone. Messages with them stay on your applications, without their name.</p>
+      <p><button class="btn danger">Delete {{.Name}}</button></p>
+    </form>
+  </details>
+  {{end}}
+{{else}}
+  <p class="empty">{{if .Rows}}That contact no longer exists. Choose another from the list.{{end}}</p>
+{{end}}
+  <p class="keys">{{if .PrevURL}}<a href="{{.PrevURL}}" data-key="k">Previous<kbd>K</kbd></a>{{end}}{{if .NextURL}}<a href="{{.NextURL}}" data-key="j">Next<kbd>J</kbd></a>{{end}}</p>
+</section>
+</main>
+{{template "toast" .Notice}}
+</body>
+</html>
