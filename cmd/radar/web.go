@@ -17,8 +17,8 @@ var webPort int
 
 var webCmd = &cobra.Command{
 	Use:   "web",
-	Short: "Review jobs in your browser, on this computer only",
-	Long: "Review jobs in your browser, on this computer only.\n\n" +
+	Short: "Review jobs and track applications in your browser, on this computer only",
+	Long: "Review jobs and track applications in your browser, on this computer only.\n\n" +
 		"Runs until interrupted. There is no login: anyone using this computer account can open the page, " +
 		"so the server listens on 127.0.0.1 and cannot be reached from the network.",
 	Args: cobra.NoArgs,

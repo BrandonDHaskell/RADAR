@@ -8,13 +8,10 @@
 <script src="/static/app.js" defer></script>
 </head>
 <body>
-<header class="top">
-  <span class="brand">RADAR</span>
-  <nav aria-label="Sections"><a href="/jobs" aria-current="page">Jobs <span class="count">{{.NewCount}} new</span></a></nav>
-</header>
+{{template "top" .Nav}}
 <main>
 <section class="list" id="list" aria-label="Jobs">
-  <form class="tools" id="filters" action="/jobs">
+  <form class="tools" id="filters" action="/jobs" data-autosubmit>
     <input type="hidden" name="from" value="{{.View.State}}">
     <input type="search" name="q" value="{{.View.Search}}" placeholder="Search title or company" aria-label="Search title or company">
     <div class="two">
@@ -43,11 +40,11 @@
   <p class="facts"><span>{{.CompanyName}}</span>{{if .Location}}<span>{{.Location}}</span>{{end}}<span>{{.Salary}}</span><span>{{.Found}}</span></p>
   {{if .Edited}}<p class="banner">The company edited this job after you dismissed it.</p>{{end}}
   {{if not .IsOpen}}<p class="banner">This job is no longer on the company's board.</p>{{end}}
-  {{if eq .State "applied"}}<p class="banner">{{if .AppliedOn}}Applied {{.AppliedOn}}.{{else}}Applied.{{end}}{{if .FollowUpOn}} Follow up {{.FollowUpOn}}.{{end}}</p>{{end}}
+  {{if eq .State "applied"}}<p class="banner">{{if .AppliedOn}}Applied {{.AppliedOn}}.{{else}}Applied.{{end}}{{if .FollowUpOn}} Follow up {{.FollowUpOn}}.{{end}} <a href="{{.ApplicationURL}}">See application</a></p>{{end}}
 
   <div class="actions">
   {{if or (eq .State "new") (eq .State "saved")}}
-    <details class="apply" id="apply">
+    <details class="apply" id="form">
       <summary class="btn main" data-key="a">Mark applied<kbd>A</kbd></summary>
       <form class="panel" method="post" action="{{.ActionURL}}/{{if eq .State "saved"}}apply-saved{{else}}apply{{end}}">
         <input type="hidden" name="return" value="{{.ReturnToNext}}">
@@ -83,12 +80,12 @@
         <input type="hidden" name="return" value="{{.ReturnHere}}">
         {{range .Calls}}<button class="{{.Value}}" name="verdict" value="{{if not .Pressed}}{{.Value}}{{end}}" aria-pressed="{{.Pressed}}" data-key="{{.Key}}">{{.Label}}<kbd>{{.Key}}</kbd></button>{{end}}
       </form>
-      <form method="post" action="{{.ActionURL}}/reason" id="reason-form">
+      <form method="post" action="{{.ActionURL}}/reason">
         <input type="hidden" name="return" value="{{.ReturnHere}}">
-        <textarea name="reason" id="reason" maxlength="5000" aria-label="Your reason" placeholder="Why? (optional)">{{.OperatorReason}}</textarea>
+        <textarea name="reason" id="reason" data-autosave="Your reason" maxlength="5000" aria-label="Your reason" placeholder="Why? (optional)">{{.OperatorReason}}</textarea>
         <noscript><button class="btn">Save reason</button></noscript>
       </form>
-      <p class="hint" id="reason-status" role="status">{{.Agreement}}</p>
+      <p class="hint" id="autosave-status" role="status">{{.Agreement}}</p>
     </div>
   </div>
 
@@ -102,10 +99,6 @@
   <p class="keys">{{if .PrevURL}}<a href="{{.PrevURL}}" data-key="k">Previous<kbd>K</kbd></a>{{end}}{{if .NextURL}}<a href="{{.NextURL}}" data-key="j">Next<kbd>J</kbd></a>{{end}}</p>
 </section>
 </main>
-{{with .Notice}}
-<div class="toast" role="status"><span>{{.Text}}: {{.Title}}</span>{{if .UndoURL}}
-  <form method="post" action="{{.UndoURL}}"><input type="hidden" name="return" value="{{.Return}}"><button data-key="z">Undo<kbd>Z</kbd></button></form>{{end}}
-</div>
-{{end}}
+{{template "toast" .Notice}}
 </body>
 </html>
