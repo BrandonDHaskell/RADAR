@@ -37,6 +37,7 @@ type entryView struct {
 	Location       string
 	SalaryRange    string
 	Verdict        string
+	OperatorCall   bool
 	MatchedRoleTag string
 	Reasoning      string
 	ApplyURL       string
@@ -91,6 +92,7 @@ func toView(p store.DigestPosting) entryView {
 	}
 	if p.LLMVerdict != nil {
 		v.Verdict = *p.LLMVerdict
+		v.OperatorCall = p.OperatorCall
 	}
 	if p.MatchedRoleTag != nil {
 		v.MatchedRoleTag = *p.MatchedRoleTag
@@ -99,7 +101,7 @@ func toView(p store.DigestPosting) entryView {
 		v.Reasoning = *p.LLMReasoning
 	}
 	if p.SalaryMin != nil || p.SalaryMax != nil {
-		v.SalaryRange = formatSalary(p.SalaryMin, p.SalaryMax, p.SalaryCurrency)
+		v.SalaryRange = FormatSalary(p.SalaryMin, p.SalaryMax, p.SalaryCurrency)
 	}
 	if p.SemanticScore != nil {
 		v.SemanticScore = fmt.Sprintf("%.0f%%", *p.SemanticScore*100)
@@ -107,7 +109,9 @@ func toView(p store.DigestPosting) entryView {
 	return v
 }
 
-func formatSalary(min, max *float64, currency string) string {
+// FormatSalary renders a salary range, either end of which may be nil, e.g.
+// "USD 120,000 - 150,000". It returns "" when both are.
+func FormatSalary(min, max *float64, currency string) string {
 	cur := currency
 	if cur == "" {
 		cur = "USD"

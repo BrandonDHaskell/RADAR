@@ -98,20 +98,23 @@ type VerdictLimits struct {
 // up to limits.PerRun that have no verdict yet, or whose verdict is stale
 // against profileHash or the posting's current content_hash. A posting whose
 // LLM call previously failed has a row with llm_verdict NULL and is thus
-// selected again while it ranks in the pool. This single query is Stage 4's
+// selected again while it ranks in the pool. Postings the operator has judged
+// or dismissed need no model verdict and are never selected. This single query is Stage 4's
 // gate and its retry mechanism at once.
 // Postings not seen recently are left out; see recentlySeenFilter.
 func VerdictCandidatePool(ctx context.Context, pool *pgxpool.Pool, profileHash string, limits VerdictLimits) ([]int64, error) {
 	rows, err := pool.Query(ctx, `
 		WITH ranked AS (
 			SELECT p.id, fs.semantic_score,
-			       (fs.llm_verdict IS NULL
+			       r.verdict IS NULL AND NOT `+dismissedFilter+`
+			       AND (fs.llm_verdict IS NULL
 			        OR fs.verdict_profile_hash IS DISTINCT FROM $1
 			        OR fs.verdict_content_hash IS DISTINCT FROM p.content_hash) AS needs_verdict
 			FROM postings p
 			JOIN companies c ON c.id = p.company_id
 			JOIN posting_embeddings pe ON pe.posting_id = p.id AND pe.content_hash = p.content_hash
 			LEFT JOIN fit_scores fs ON fs.posting_id = p.id
+			LEFT JOIN posting_reviews r ON r.posting_id = p.id
 			WHERE p.is_open = true AND p.screen_status = 'passed' AND c.status <> 'archived'
 			  AND `+recentlySeenFilter+`
 			  AND (fs.semantic_score IS NULL OR fs.semantic_score >= $2)

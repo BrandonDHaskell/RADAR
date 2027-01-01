@@ -180,8 +180,8 @@ func TestFormatSalary(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := formatSalary(tt.min, tt.max, tt.currency); got != tt.want {
-				t.Errorf("formatSalary(%v, %v, %q) = %q, want %q", tt.min, tt.max, tt.currency, got, tt.want)
+			if got := FormatSalary(tt.min, tt.max, tt.currency); got != tt.want {
+				t.Errorf("FormatSalary(%v, %v, %q) = %q, want %q", tt.min, tt.max, tt.currency, got, tt.want)
 			}
 		})
 	}

@@ -6,7 +6,7 @@ No open, un-applied postings matched your criteria.
 {{else}}{{range .Entries}}
 ## {{.Title}} at {{.Company}}
 Posting ID: {{.ID}}
-{{if .Verdict}}Verdict: {{.Verdict}}{{if .MatchedRoleTag}} ({{.MatchedRoleTag}}){{end}}
+{{if .Verdict}}Verdict: {{.Verdict}}{{if .OperatorCall}}, your call{{end}}{{if .MatchedRoleTag}} ({{.MatchedRoleTag}}){{end}}
 {{end}}{{if .Location}}Location: {{.Location}}
 {{end}}{{if .SalaryRange}}Salary: {{.SalaryRange}}
 {{end}}{{if .SemanticScore}}Semantic score: {{.SemanticScore}}

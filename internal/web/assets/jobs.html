@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{with .Job}}{{.Title}}, {{.CompanyName}}{{else}}Jobs{{end}} - RADAR</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <span class="brand">RADAR</span>
+  <nav aria-label="Sections"><a href="/jobs" aria-current="page">Jobs <span class="count">{{.NewCount}} new</span></a></nav>
+</header>
+<main>
+<section class="list" id="list" aria-label="Jobs">
+  <form class="tools" id="filters" action="/jobs">
+    <input type="hidden" name="from" value="{{.View.State}}">
+    <input type="search" name="q" value="{{.View.Search}}" placeholder="Search title or company" aria-label="Search title or company">
+    <div class="two">
+      <select name="state" aria-label="Show">{{range .States}}<option value="{{.Value}}"{{if eq .Value $.View.State}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <select name="verdict" aria-label="Verdict">{{range .Verdicts}}<option value="{{.Value}}"{{if eq .Value $.View.Verdict}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    </div>
+    <select name="role" aria-label="Role">{{range .Role}}<option value="{{.Value}}"{{if eq .Value $.View.Role}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    <noscript><button class="btn">Apply filters</button></noscript>
+  </form>
+  {{range .Rows}}
+  <a class="row" href="{{.URL}}"{{if .Selected}} aria-current="true"{{end}}>
+    <b>{{.Title}}</b>
+    <span class="sub"><span>{{.CompanyName}}</span><span class="tag {{.Verdict}}">{{.VerdictLabel}}{{if .OperatorCall}}, yours{{end}}</span></span>
+    {{if .Edited}}<span class="note">Edited since you dismissed it</span>{{end}}
+    {{if not .IsOpen}}<span class="note">No longer listed</span>{{end}}
+  </a>
+  {{else}}
+  <p class="empty">{{if .Filtered}}No jobs match these filters. Clear one to see more.{{else if eq .View.State "new"}}You have been through every new job with a verdict. Run radar sync for more, or choose "No verdict yet".{{else}}Nothing here yet.{{end}}</p>
+  {{end}}
+  {{if .RowLimit}}<p class="empty">Showing the first {{.RowLimit}}. Search or filter to narrow the list.</p>{{end}}
+</section>
+
+<section class="detail" id="detail" tabindex="-1" aria-label="Job details">
+{{with .Job}}
+  <h1>{{.Title}}</h1>
+  <p class="facts"><span>{{.CompanyName}}</span>{{if .Location}}<span>{{.Location}}</span>{{end}}<span>{{.Salary}}</span><span>{{.Found}}</span></p>
+  {{if .Edited}}<p class="banner">The company edited this job after you dismissed it.</p>{{end}}
+  {{if not .IsOpen}}<p class="banner">This job is no longer on the company's board.</p>{{end}}
+  {{if eq .State "applied"}}<p class="banner">{{if .AppliedOn}}Applied {{.AppliedOn}}.{{else}}Applied.{{end}}{{if .FollowUpOn}} Follow up {{.FollowUpOn}}.{{end}}</p>{{end}}
+
+  <div class="actions">
+  {{if or (eq .State "new") (eq .State "saved")}}
+    <details class="apply" id="apply">
+      <summary class="btn main" data-key="a">Mark applied<kbd>A</kbd></summary>
+      <form class="panel" method="post" action="{{.ActionURL}}/{{if eq .State "saved"}}apply-saved{{else}}apply{{end}}">
+        <input type="hidden" name="return" value="{{.ReturnToNext}}">
+        <div class="fields">
+          <label>Date applied<input type="date" name="applied" value="{{.Today}}" max="{{.Today}}" required></label>
+          <label>Follow up on<input type="date" name="follow_up" value="{{.FollowUpDefault}}"></label>
+          <label class="wide">Resume used<select name="resume">{{$tag := .RoleTag}}<option value="">Not recorded</option>{{range .Roles}}<option value="{{.Value}}"{{if eq .Value $tag}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+        </div>
+        <button class="btn main">Mark applied</button>
+      </form>
+    </details>
+    {{if eq .State "new"}}<form method="post" action="{{.ActionURL}}/save"><input type="hidden" name="return" value="{{.ReturnToNext}}"><button class="btn" data-key="s">Save<kbd>S</kbd></button></form>
+    {{else}}<form method="post" action="{{.ActionURL}}/unsave"><input type="hidden" name="return" value="{{.ReturnToNext}}"><button class="btn">Move back to new</button></form>{{end}}
+    <form method="post" action="{{.ActionURL}}/dismiss"><input type="hidden" name="return" value="{{.ReturnToNext}}"><button class="btn" data-key="d">Dismiss<kbd>D</kbd></button></form>
+  {{else if eq .State "dismissed"}}
+    <form method="post" action="{{.ActionURL}}/restore"><input type="hidden" name="return" value="{{.ReturnToNext}}"><button class="btn main">Restore</button></form>
+  {{end}}
+  {{if .ApplyURL}}<a class="btn" href="{{.ApplyURL}}" target="_blank" rel="noopener noreferrer" data-key="o">Open job page<kbd>O</kbd></a>{{end}}
+  </div>
+
+  <div class="calls">
+    <div>
+      <h2>Model's verdict</h2>
+      {{if .ModelVerdict}}<p><span class="tag big {{.ModelVerdict}}">{{.ModelLabel}}</span></p>
+      {{if .ModelStale}}<p class="note">Out of date: your profile or this job changed since.</p>{{end}}
+      <p>{{.ModelReasoning}}</p>
+      {{if .RoleLabel}}<p class="hint">Best fit: {{.RoleLabel}}</p>{{end}}
+      {{else}}<p class="hint">The model hasn't judged this job.</p>{{end}}
+    </div>
+    <div>
+      <h2 id="call">Your call</h2>
+      <form class="seg" method="post" action="{{.ActionURL}}/call" aria-labelledby="call">
+        <input type="hidden" name="return" value="{{.ReturnHere}}">
+        {{range .Calls}}<button class="{{.Value}}" name="verdict" value="{{if not .Pressed}}{{.Value}}{{end}}" aria-pressed="{{.Pressed}}" data-key="{{.Key}}">{{.Label}}<kbd>{{.Key}}</kbd></button>{{end}}
+      </form>
+      <form method="post" action="{{.ActionURL}}/reason" id="reason-form">
+        <input type="hidden" name="return" value="{{.ReturnHere}}">
+        <textarea name="reason" id="reason" maxlength="5000" aria-label="Your reason" placeholder="Why? (optional)">{{.OperatorReason}}</textarea>
+        <noscript><button class="btn">Save reason</button></noscript>
+      </form>
+      <p class="hint" id="reason-status" role="status">{{.Agreement}}</p>
+    </div>
+  </div>
+
+  <div class="description">
+    <h2>Job description</h2>
+    {{if .Description}}<div class="text">{{.Description}}</div>{{else}}<p class="hint">The board didn't include a description. Open the job page to read it.</p>{{end}}
+  </div>
+{{else}}
+  <p class="empty">Choose a job from the list.</p>
+{{end}}
+  <p class="keys">{{if .PrevURL}}<a href="{{.PrevURL}}" data-key="k">Previous<kbd>K</kbd></a>{{end}}{{if .NextURL}}<a href="{{.NextURL}}" data-key="j">Next<kbd>J</kbd></a>{{end}}</p>
+</section>
+</main>
+{{with .Notice}}
+<div class="toast" role="status"><span>{{.Text}}: {{.Title}}</span>{{if .UndoURL}}
+  <form method="post" action="{{.UndoURL}}"><input type="hidden" name="return" value="{{.Return}}"><button data-key="z">Undo<kbd>Z</kbd></button></form>{{end}}
+</div>
+{{end}}
+</body>
+</html>
