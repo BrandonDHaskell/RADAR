@@ -2,7 +2,7 @@
 
 **R**ole **A**ggregation, **D**iscovery, **A**ssessment, and **R**anking
 
-A single-user job-search engine. RADAR pulls postings from public ATS job-board APIs, ranks them against your verified profile using semantic embeddings and an LLM fit verdict, and drives a weekly application routine through a CLI and a Markdown or HTML digest. It runs locally as a background service; there is no web UI and no hosted component.
+A single-user job-search engine. RADAR pulls postings from public ATS job-board APIs, ranks them against your verified profile using semantic embeddings and an LLM fit verdict, and drives a weekly application routine through a CLI, a local web page for reviewing jobs, and a Markdown or HTML digest. Everything runs on your own computer; there is no hosted component.
 
 ## Why
 
@@ -27,12 +27,13 @@ RADAR is built in phases; each phase is independently useful. Current state:
 | 7 | Application tracking (`apply`, `applications`, `log`, `followups`, `close`, `contact`) | Done |
 | 8 | Background service (`serve`) | Not started (stub only) |
 | 9 | Discovery (`discover`, Built In SF, best-effort) | Not started (stub only) |
+| 10 | Local web UI (`web`) | Jobs screen done; applications and contacts planned |
 
 Run `radar --help` for the full command list; commands not yet implemented say so when invoked.
 
 ## Architecture
 
-Single Go binary, two modes: one-shot CLI commands today, plus a future `serve` daemon that runs the same operations on a schedule. Domain logic lives in `internal/` and has no dependency on the CLI, so a future web layer can reuse it without a rewrite.
+Single Go binary: one-shot CLI commands, a local web UI (`web`), and a future `serve` daemon that runs the same operations on a schedule. Domain logic lives in `internal/` and has no dependency on the CLI, so the web UI shares it.
 
 ```
 cmd/radar/       CLI (Cobra), thin adapter over internal/
@@ -46,6 +47,7 @@ internal/
   llm/           LLM provider interface + Claude implementation
   match/         profile loading, the staged evaluation pipeline, LLM prompts
   digest/        Markdown/HTML rendering
+  web/           local web UI: handlers, page templates, styles and script
   discover/      company discovery (Phase 9)
   schedule/      cron wiring for serve mode (Phase 8)
 migrations/      SQL migrations, embedded into the binary
@@ -61,7 +63,7 @@ Postgres 16+ with `pgvector` is the only external dependency besides the embeddi
 1. **Screen** (free, deterministic): title exclusions (`preferences.title_exclusions` in `profile.json`, case-insensitive whole-phrase match) and a location filter, both biased toward false positives passing through rather than hiding a real match. Excluded postings never reach embedding or the LLM. Review what got excluded with `radar excluded`; there is no un-exclude command, correct a wrong exclusion by editing `profile.json`. A `Remote (US)` entry in `preferences.locations` also excludes postings whose every listed location is recognizably outside the US (reason `location:outside-us`); unclear locations such as `Remote` still pass. Use plain `Remote` to accept remote work in any country. No other country is supported as a qualifier.
 2. **Embed**: any screened-in posting whose embedding is missing or whose content changed since it was last embedded.
 3. **Semantic score**: cosine similarity against the profile, recomputed for every screened-in posting on every run.
-4. **Verdict**: only postings that rank in the top `match.verdict_pool_size` by semantic score (default 200) are worth an LLM call. Each sync judges up to `match.llm_top_k` of them (default 40) that have no current verdict, best first, so once the pool is judged a sync with nothing new makes no LLM calls. A failed or stale verdict (profile edited, or posting content changed) is retried on a later sync while the posting ranks in the pool. A posting that later drops out of the pool keeps its verdict.
+4. **Verdict**: only postings that rank in the top `match.verdict_pool_size` by semantic score (default 200) are worth an LLM call. Each sync judges up to `match.llm_top_k` of them (default 40) that have no current verdict and that you have not called or dismissed yourself, best first, so once the pool is judged a sync with nothing new makes no LLM calls. A failed or stale verdict (profile edited, or posting content changed) is retried on a later sync while the posting ranks in the pool. A posting that later drops out of the pool keeps its verdict.
 
 Editing `profile.json` invalidates screening and verdicts for the whole corpus on the next sync (cheap: only the shortlist gets re-verdicted) but never touches existing embeddings.
 
@@ -106,6 +108,20 @@ A failed fetch never closes a board's postings, since the outage may be brief. P
 
 Secrets (`DATABASE_URL`, `VOYAGE_API_KEY`, `ANTHROPIC_API_KEY`) come from the environment only, never from `config.yaml`. `~/.config/radar/profile.json` and `~/.config/radar/config.yaml` are personal and are not part of this repo.
 
+## Reviewing jobs in the browser
+
+```bash
+./radar web                                # then open http://127.0.0.1:8080; Ctrl+C stops it
+```
+
+The page lists new jobs that have a verdict, best first, with the description beside the model's reasoning. Each button shows its keyboard shortcut.
+
+- **Your call** (pursue, stretch or skip) is final. It replaces the model's verdict in the list, the filters and the digest, and `sync` stops requesting model verdicts for that job.
+- **Dismiss** hides a job from the list and the digest until the company edits the posting.
+- **Save** keeps a job to apply to later. **Mark applied** does the same as `radar apply`.
+
+The server listens on 127.0.0.1 only and refuses requests made by other websites. It has no login, so anyone using your computer account can open it. `--port` changes the port.
+
 ## CLI reference
 
 ```
@@ -113,6 +129,7 @@ radar company add|list|confirm|archive   manage the seed list of companies
 radar company update <id>                change a company's job board after it moves (--ats, --token)
 radar sync                               fetch, dedupe, then screen/embed/score/verdict the whole corpus
 radar digest                             render the ranked digest (--format md|html, --limit, --min-verdict, --out)
+radar web                                review jobs in your browser, on this computer only (--port)
 radar excluded                           list recently excluded postings, for the weekly false-negative review (--limit)
 radar apply <posting_id>                 mark a posting applied, or update only the flags passed (--resume-variant, --cover-letter, --follow-up DATE|none, --reopen)
 radar applications                       list open applications with their ids (--all includes closed)
