@@ -89,7 +89,7 @@ func (s *site) change(id int64, action string, form url.Values) string {
 func TestApplicationFlow(t *testing.T) {
 	s := newSite(t)
 	id := s.addApplication("Tracked <job>")
-	contact, err := store.CreateContact(context.Background(), s.pool, store.NewContact{CompanyID: s.company.ID, Name: "Pat Example"})
+	contact, err := store.CreateContact(context.Background(), s.pool, store.ContactInput{CompanyIDs: []int64{s.company.ID}, Name: "Pat Example"})
 	if err != nil {
 		t.Fatal(err)
 	}

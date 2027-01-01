@@ -54,6 +54,7 @@ type ApplicationDetail struct {
 	ApplyURL        string
 	Messages        []Message // newest first
 	Contacts        []Contact // people at the company
+	OtherContacts   []Contact // everyone else
 }
 
 // Message is a correspondence entry with its contact's name.
@@ -84,11 +85,17 @@ func (c *ApplicationCard) fields() []any {
 // soonest follow-up first. Saved ones whose posting was dismissed are left
 // out.
 func ListApplicationCards(ctx context.Context, pool *pgxpool.Pool) ([]ApplicationCard, error) {
+	return queryApplicationCards(ctx, pool, "true")
+}
+
+// queryApplicationCards returns the cards matching a SQL condition, whose
+// arguments start at $2.
+func queryApplicationCards(ctx context.Context, pool *pgxpool.Pool, where string, args ...any) ([]ApplicationCard, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT `+applicationCardColumns+applicationTables+`
-		WHERE NOT `+dismissedSavedFilter+`
+		WHERE NOT `+dismissedSavedFilter+` AND `+where+`
 		ORDER BY 6 NULLS LAST, a.applied_at DESC NULLS LAST, a.id DESC
-	`, today())
+	`, append([]any{today()}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing application cards: %w", err)
 	}
@@ -152,9 +159,16 @@ func GetApplication(ctx context.Context, pool *pgxpool.Pool, id int64) (*Applica
 		return nil, fmt.Errorf("listing messages for application %d: %w", id, err)
 	}
 
-	d.Contacts, err = companyContacts(ctx, pool, d.CompanyID)
+	contacts, err := ListContacts(ctx, pool)
 	if err != nil {
 		return nil, err
+	}
+	for _, c := range contacts {
+		if c.At(d.CompanyID) {
+			d.Contacts = append(d.Contacts, c)
+		} else {
+			d.OtherContacts = append(d.OtherContacts, c)
+		}
 	}
 	return d, nil
 }

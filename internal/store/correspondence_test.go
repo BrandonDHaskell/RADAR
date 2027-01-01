@@ -35,8 +35,8 @@ func TestLogCorrespondence(t *testing.T) {
 		t.Fatalf("ApplyToPosting: %v", err)
 	}
 
-	contact, err := store.CreateContact(ctx, pool, store.NewContact{
-		CompanyID: company.ID, Name: "Sam Hiring Manager", Type: "hiring_manager",
+	contact, err := store.CreateContact(ctx, pool, store.ContactInput{
+		CompanyIDs: []int64{company.ID}, Name: "Sam Hiring Manager", Type: "hiring_manager",
 	})
 	if err != nil {
 		t.Fatalf("CreateContact: %v", err)
